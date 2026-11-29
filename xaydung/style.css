@@ -500,3 +500,12 @@ body.gated > *:not(#gate):not(#toast):not(script) { visibility: hidden; }
 .req-box { border: 1.5px solid var(--st-doing); border-radius: 12px; padding: 12px; margin: 10px 0; background: var(--warm-soft); }
 .req-box .crew-row { border-top-color: rgba(0, 0, 0, .08); }
 .req-av { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex: none; font-size: 16px; }
+
+/* Kho lưu trữ dự án */
+.pseg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--gray-soft); border-radius: 12px; padding: 4px; margin-bottom: 14px; max-width: 460px; }
+.pseg button { border: 0; background: none; border-radius: 9px; padding: 9px 8px; font-weight: 600; font-size: 14px; color: var(--muted); display: flex; align-items: center; justify-content: center; gap: 6px; }
+.pseg button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 4px rgba(0, 0, 0, .08); }
+.pcard.arch .cover { aspect-ratio: 16 / 6; filter: saturate(.6); }
+.linkbtn.muted-link { color: var(--muted); }
+.arch-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.arch-opts .btn { min-height: 48px; }
