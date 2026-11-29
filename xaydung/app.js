@@ -432,12 +432,14 @@ function render() {
   $('#title').textContent = TABS.find(t => t[0] === tab)[1];
   const pf = $('#pfilter');
   pf.hidden = tab === 'projects' || tab === 'settings' || !S.projects.length;
-  pf.innerHTML = `<option value="">Tất cả dự án</option>` + S.projects.map(p => `<option value="${p.id}" ${p.id === S.ui.pid ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+  const popt = p => `<option value="${p.id}" ${p.id === S.ui.pid ? 'selected' : ''}>${esc(p.name)}</option>`, pArch = S.projects.filter(isArchived);
+  pf.innerHTML = `<option value="">Tất cả dự án</option>` + (pArch.length ? `<optgroup label="Đang thực hiện">${S.projects.filter(p => !isArchived(p)).map(popt).join('')}</optgroup><optgroup label="🗄 Lưu trữ">${pArch.map(popt).join('')}</optgroup>` : S.projects.map(popt).join(''));
   $('#fab').hidden = tab === 'settings' || (crew && tab === 'projects');
   const main = $('#main');
   main.innerHTML = VIEWS[tab]();
   hydratePhotos(main);
 }
+const isArchived = p => p.status === 'paused' || p.status === 'done';
 const empty = (icon, title, text, btns = '') => `<div class="empty"><div class="big">${icon}</div><h3>${title}</h3><p>${text}</p><div class="btns">${btns}</div></div>`;
 
 // Trang Dự án của đội thợ: chỉ công trình được giao, tiến độ, không tiền
@@ -458,19 +460,30 @@ const VIEWS = {
     if (isCrew()) return crewProjects();
     if (!S.projects.length) return empty('🏗️', 'Chào mừng bạn!', 'Tạo dự án đầu tiên để bắt đầu lập báo giá, ghi nhật ký và theo dõi chi phí.',
       `<button class="btn primary" data-act="add">+ Tạo dự án</button><button class="btn" data-act="sample">Xem thử dữ liệu mẫu</button>`);
-    const active = S.projects.filter(p => p.status === 'active').length;
-    const thu = sum(S.costs.filter(c => c.type === 'thu'), c => c.amount), chi = sum(S.costs.filter(c => c.type === 'chi'), c => c.amount);
-    return `<div class="stats">
-      <div class="stat"><div class="k">Đang thi công</div><div class="v">${active} / ${S.projects.length} dự án</div></div>
-      <div class="stat"><div class="k">Giá trị hợp đồng</div><div class="v num">${short(sum(S.projects, p => p.contract))}</div></div>
+    // Kho lưu trữ: dự án Tạm dừng / Hoàn thành để riêng, không lẫn với dự án đang làm
+    const arch = !!S.ui.parch, af = S.ui.pafilter || 'all';
+    const nArch = S.projects.filter(isArchived).length, nOpen = S.projects.length - nArch;
+    const list = S.projects.filter(p => isArchived(p) === arch && (!arch || af === 'all' || p.status === af));
+    const ids = new Set(list.map(p => p.id)), inList = c => ids.has(c.projectId);
+    const active = list.filter(p => p.status === 'active').length;
+    const thu = sum(S.costs.filter(c => c.type === 'thu' && inList(c)), c => c.amount), chi = sum(S.costs.filter(c => c.type === 'chi' && inList(c)), c => c.amount);
+    const seg = `<div class="pseg" role="tablist"><button type="button" role="tab" class="${arch ? '' : 'on'}" aria-selected="${!arch}" data-act="pArch" data-id="">🏗 Đang thực hiện <span class="badge">${nOpen}</span></button><button type="button" role="tab" class="${arch ? 'on' : ''}" aria-selected="${arch}" data-act="pArch" data-id="1">🗄 Lưu trữ <span class="badge">${nArch}</span></button></div>`
+      + (arch && nArch ? `<div class="chips">${[['all', 'Tất cả'], ['done', `✓ Hoàn thành (${S.projects.filter(p => p.status === 'done').length})`], ['paused', `⏸ Tạm dừng (${S.projects.filter(p => p.status === 'paused').length})`]].map(([k, v]) => `<button class="chip ${af === k ? 'on' : ''}" type="button" data-act="pArchF" data-id="${k}">${v}</button>`).join('')}</div>` : '');
+    if (!list.length) return seg + (arch
+      ? empty('🗄', 'Chưa có dự án lưu trữ', 'Dự án chuyển sang trạng thái Tạm dừng hoặc Hoàn thành sẽ tự vào đây. Bấm "🗄 Lưu trữ" trên thẻ dự án để chuyển nhanh.')
+      : empty('🏗️', 'Không có dự án đang thực hiện', `${nArch} dự án đang ở Lưu trữ.`, '<button class="btn primary" data-act="add">+ Tạo dự án</button><button class="btn" data-act="pArch" data-id="1">Xem Lưu trữ</button>'));
+    return seg + `<div class="stats">
+      ${arch ? `<div class="stat"><div class="k">Lưu trữ</div><div class="v">${list.filter(p => p.status === 'done').length} xong · ${list.filter(p => p.status === 'paused').length} tạm dừng</div></div>`
+        : `<div class="stat"><div class="k">Đang thi công</div><div class="v">${active} / ${list.length} dự án</div></div>`}
+      <div class="stat"><div class="k">Giá trị hợp đồng</div><div class="v num">${short(sum(list, p => p.contract))}</div></div>
       <div class="stat"><div class="k">Đã thu</div><div class="v num pos">${short(thu)}</div></div>
       <div class="stat"><div class="k">Đã chi</div><div class="v num neg">${short(chi)}</div></div>
-    </div>${window.Sync && Sync.pendingCount() ? `<div class="card mb due-card tap" data-act="tab" data-id="settings"><b>🔔 ${Sync.pendingCount()} tài khoản đang chờ duyệt</b> <span class="small muted">— vào Cài đặt để duyệt hoặc từ chối</span></div>` : ''}${window.dueBannerHTML ? dueBannerHTML() : ''}<div class="list cols">${S.projects.map(p => {
+    </div>${window.Sync && Sync.pendingCount() ? `<div class="card mb due-card tap" data-act="tab" data-id="settings"><b>🔔 ${Sync.pendingCount()} tài khoản đang chờ duyệt</b> <span class="small muted">— vào Cài đặt để duyệt hoặc từ chối</span></div>` : ''}${window.dueBannerHTML ? dueBannerHTML() : ''}<div class="list cols">${list.map(p => {
       const m = pMoney(p.id), base = p.budget || p.contract, pct = base ? Math.round(m.chi / base * 100) : 0;
       const nq = S.quotes.filter(q => q.projectId === p.id).length, nl = S.logs.filter(l => l.projectId === p.id).length;
       const cover = (p.photos || [])[0];
-      return `<div class="card pcard">${cover ? `<img class="cover" data-ph="${cover}" data-act="viewPhoto" alt="Phối cảnh ${esc(p.name)}">`
-        : `<button type="button" class="cover add" data-act="addCover" data-id="${p.id}">📷 Thêm ảnh phối cảnh 3D</button>`}
+      return `<div class="card pcard${arch ? ' arch' : ''}">${cover ? `<img class="cover" data-ph="${cover}" data-act="viewPhoto" alt="Phối cảnh ${esc(p.name)}">`
+        : arch ? '' : `<button type="button" class="cover add" data-act="addCover" data-id="${p.id}">📷 Thêm ảnh phối cảnh 3D</button>`}
         <div class="row between tap" data-act="editProject" data-id="${p.id}">
           <div class="grow"><div class="bold clip">${esc(p.name)}</div><div class="small muted clip">${esc([p.client, p.address].filter(Boolean).join(' · ') || 'Chưa có thông tin khách hàng')}</div></div>
           ${badge(P_STATUS[p.status] || P_STATUS.prep)}
@@ -489,7 +502,8 @@ const VIEWS = {
           <button class="linkbtn" data-act="go" data-id="${p.id}" data-tab="costs">Chi phí</button>
           <button class="linkbtn" data-act="go" data-id="${p.id}" data-tab="docs">Hồ sơ (${S.docs.filter(d => d.projectId === p.id).length})</button>
           ${window.progressLinkLabel ? `<button class="linkbtn" data-act="openProgress" data-id="${p.id}">${progressLinkLabel(p)}</button>` : ''}
-        </div></div>`;
+          ${arch ? `<button class="linkbtn" data-act="unarchive" data-id="${p.id}">↩ Đưa về đang thực hiện</button>` : `<button class="linkbtn muted-link" data-act="archive" data-id="${p.id}">🗄 Lưu trữ</button>`}
+        </div>${arch && p.end ? `<div class="small muted mt">${p.status === 'done' ? 'Hoàn thành' : 'Tạm dừng từ'} ${fdate(p.end)}</div>` : ''}</div>`;
     }).join('')}</div>`;
   },
 
@@ -1110,6 +1124,23 @@ const ACT = {
   tab: d => { if (isCrew() && !CREW_TABS.includes(d.id)) return; S.ui.tab = d.id; save(); render(); window.scrollTo(0, 0); },
   go: d => { if (isCrew() && !CREW_TABS.includes(d.tab)) return; S.ui.pid = d.id; S.ui.tab = d.tab; save(); render(); window.scrollTo(0, 0); },
   add: () => ({ projects: formProject, quotes: formQuote, logs: formLog, costs: formCost, docs: formDoc }[S.ui.tab] || formProject)(),
+  pArch: d => { S.ui.parch = !!d.id; save(); render(); window.scrollTo(0, 0); },
+  pArchF: d => { S.ui.pafilter = d.id; save(); render(); },
+  archive: d => {
+    const p = proj(d.id);
+    if (!p) return;
+    const el = openSheet(`<header><h2>Lưu trữ dự án</h2><button class="btn sm" data-act="closeSheet" type="button">Đóng</button></header>
+      <div class="body"><p class="mb"><b>${esc(p.name)}</b></p><p class="small muted mb">Dự án vào mục 🗄 Lưu trữ, không hiện cùng dự án đang làm. Dữ liệu giữ nguyên; đưa về lại được bất cứ lúc nào.</p>
+      <div class="arch-opts"><button class="btn primary" type="button" data-st="done">✓ Hoàn thành</button><button class="btn" type="button" data-st="paused">⏸ Tạm dừng</button></div></div>`);
+    el.onclick = e => {
+      const st = e.target.closest('[data-st]');
+      if (!st) return;
+      p.status = st.dataset.st;
+      if (!p.end || p.end > today()) p.end = today();
+      closeSheet(); save(); render(); toast(`Đã chuyển "${p.name}" vào Lưu trữ (${P_STATUS[p.status][0]})`);
+    };
+  },
+  unarchive: d => { const p = proj(d.id); if (!p) return; p.status = 'active'; save(); render(); toast(`Đã đưa "${p.name}" về Đang thực hiện`); },
   editProject: d => (isCrew() ? openProgress(d.id) : formProject(d.id)),
   openProgress: d => openProgress(d.id),
   // Thêm ảnh phối cảnh ngay trên thẻ dự án
