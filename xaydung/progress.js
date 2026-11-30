@@ -396,11 +396,13 @@ function openAllChart() {
 }
 
 // Chọn ảnh (máy ảnh hoặc thư viện), trả về danh sách mã ảnh đã lưu
-function pickPhotos(multiple = true) {
+function pickPhotos(multiple = true, camera = false) {
   return new Promise(resolve => {
     const inp = document.createElement('input');
     inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = multiple; inp.hidden = true;
+    if (camera) inp.setAttribute('capture', 'environment'); // mở thẳng máy ảnh sau trên điện thoại
     document.body.appendChild(inp);
+    inp.addEventListener('cancel', () => { inp.remove(); resolve([]); });
     inp.onchange = async () => {
       const ids = [];
       for (const file of inp.files) {
