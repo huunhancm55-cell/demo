@@ -34,7 +34,7 @@ function openSimpleReport(pid) {
     attend: old ? [...((old.simple || {}).attend || [])] : [],
     showNames: !!(old && (old.simple || {}).attend && old.simple.attend.length),
     tasks: old ? { ...((old.simple || {}).tasks || {}) } : {},
-    taskPh: {}, photos: old ? [...(old.photos || [])] : [], added: [],
+    taskPh: {}, pick: null, photos: old ? [...(old.photos || [])] : [], added: [],
     issue: old ? ((old.simple || {}).issues || []).length > 0 || !!old.issue : null,
     issues: old ? [...((old.simple || {}).issues || [])] : [], note: old ? (old.simple || {}).note || '' : '', extra: old ? (old.simple || {}).extra || '' : '',
   };
@@ -57,11 +57,11 @@ function openSimpleReport(pid) {
         ${work.length ? work.map(t => {
           const s = st.tasks[t.id];
           return `<div class="sr-task${s ? ' ' + s : ''}"><div class="sr-tn">${esc(t.name)}<small>${s === 'done' ? `XONG HẲN · ${(st.taskPh[t.id] || []).length || 'đã có'} ảnh` : taskState(t, td) === 'late' ? `Trễ ${diffDays(td, taskEnd(t))} ngày` : t.start > td ? `Bắt đầu ${ddmm(t.start)}` : `Hạn ${ddmm(taskEnd(t))}`}</small></div>
-            <div class="sr-2btn"><button type="button" class="sr-b doing${s === 'doing' ? ' on' : ''}" data-tk="${t.id}" data-st="doing" aria-pressed="${s === 'doing'}">${s === 'doing' ? '✓ ' : ''}Có làm</button><button type="button" class="sr-b done${s === 'done' ? ' on' : ''}" data-tk="${t.id}" data-st="done" aria-pressed="${s === 'done'}">${s === 'done' ? '✓ ' : '📷 '}Xong</button></div></div>`;
-        }).join('') + '<p class="sr-hint">Bấm <b>Xong</b> thì app mở máy ảnh — chụp 1 tấm việc đã làm xong.</p>' : ''}
+            ${st.pick === t.id ? `<div class="sr-pickph"><p>Báo xong cần 1 ảnh:</p><div class="sr-2btn"><button type="button" class="sr-b cam" data-xph="${t.id}" data-src="cam">📷 Chụp ngay</button><button type="button" class="sr-b lib" data-xph="${t.id}" data-src="lib">🖼 Ảnh có sẵn</button></div><button type="button" class="sr-link" data-xcancel>Hủy</button></div>` : `<div class="sr-2btn"><button type="button" class="sr-b doing${s === 'doing' ? ' on' : ''}" data-tk="${t.id}" data-st="doing" aria-pressed="${s === 'doing'}">${s === 'doing' ? '✓ ' : ''}Có làm</button><button type="button" class="sr-b done${s === 'done' ? ' on' : ''}" data-tk="${t.id}" data-st="done" aria-pressed="${s === 'done'}">${s === 'done' ? '✓ ' : '📷 '}Xong</button></div>`}</div>`;
+        }).join('') + '<p class="sr-hint">Bấm <b>Xong</b> rồi chụp ảnh hoặc chọn ảnh có sẵn của việc đã làm xong.</p>' : ''}
         <label class="sr-lb" for="srExtra">${work.length ? 'Việc khác (nếu có)' : 'Hôm nay làm gì?'}</label>
         <textarea id="srExtra" rows="${work.length ? 2 : 3}" placeholder="Bấm 🎤 trên bàn phím để nói thay gõ">${esc(st.extra)}</textarea></div>
-      <div class="sr-step"><h3><i>5</i>Chụp ảnh công trường</h3><button type="button" class="sr-cam" data-cam>📷 CHỤP ẢNH</button>
+      <div class="sr-step"><h3><i>5</i>Ảnh công trường</h3><div class="sr-g2"><button type="button" class="sr-cam" data-cam>📷 CHỤP ẢNH</button><button type="button" class="sr-cam lib" data-lib>🖼 ẢNH CÓ SẴN</button></div>
         <div class="sr-ths">${st.photos.map(ph => `<span class="sr-th"><img data-ph="${ph}" alt="Ảnh"><button type="button" data-rmph="${ph}" aria-label="Bỏ ảnh">×</button></span>`).join('')}</div></div>
       <div class="sr-step"><h3><i>6</i>Có vấn đề gì không?</h3>
         <div class="sr-g2"><button type="button" class="sr-big${st.issue === false ? ' on' : ''}" data-iss="0"><b>👍</b>Bình thường</button><button type="button" class="sr-big warn${st.issue ? ' on' : ''}" data-iss="1"><b>⚠️</b>Có vướng mắc</button></div>
@@ -96,13 +96,17 @@ function openSimpleReport(pid) {
     if (b.dataset.tk) {
       const id = b.dataset.tk, want = b.dataset.st, cur = st.tasks[id];
       if (cur === want) { delete st.tasks[id]; return redraw(); } // bấm lại thì bỏ chọn
-      if (want === 'done') {
-        const ids = await pickPhotos(false, true);
-        if (!ids.length) return toast('Cần chụp 1 ảnh để báo xong');
-        st.added.push(...ids); st.taskPh[id] = [...(st.taskPh[id] || []), ...ids];
-      }
+      if (want === 'done') { st.pick = id; return redraw(); } // hỏi chụp ngay hay chọn ảnh có sẵn
       st.tasks[id] = want; return redraw();
     }
+    if (b.dataset.xcancel !== undefined) { st.pick = null; return redraw(); }
+    if (b.dataset.xph) {
+      const id = b.dataset.xph, ids = await pickPhotos(b.dataset.src === 'lib', b.dataset.src === 'cam');
+      if (!ids.length) return toast('Cần 1 ảnh để báo xong');
+      st.added.push(...ids); st.taskPh[id] = [...(st.taskPh[id] || []), ...ids];
+      st.tasks[id] = 'done'; st.pick = null; return redraw();
+    }
+    if (b.dataset.lib !== undefined) { const ids = await pickPhotos(true, false); st.added.push(...ids); st.photos.push(...ids); return redraw(); }
     if (b.dataset.cam !== undefined) { const ids = await pickPhotos(true, true); st.added.push(...ids); st.photos.push(...ids); return redraw(); }
     if (b.dataset.rmph) { st.photos = st.photos.filter(x => x !== b.dataset.rmph); return redraw(); }
     if (b.dataset.iss !== undefined) { st.issue = b.dataset.iss === '1'; if (!st.issue) st.issues = []; return redraw(); }
