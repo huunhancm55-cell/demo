@@ -600,3 +600,10 @@ body.gated > *:not(#gate):not(#toast):not(script) { visibility: hidden; }
 .sr-pickph p { margin: 0 0 8px; font-weight: 700; }
 .sr-b.cam { background: var(--sun); border-color: var(--sun); color: #1a1206; }
 .sr-b.lib { border-color: var(--blue); color: var(--blue); }
+/* Chèn việc vào giữa */
+.pg-ins { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px dashed var(--line); background: none; color: var(--muted); font-size: 18px; line-height: 1; }
+.pg-ins:hover { border-color: var(--accent); color: var(--accent); }
+.ins-card { border-color: var(--blue); }
+.ins-mode { display: grid; gap: 6px; }
+.ins-prev { margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: var(--blue-soft); }
+.ins-btn { width: 100%; }
