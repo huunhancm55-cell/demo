@@ -594,3 +594,9 @@ body.gated > *:not(#gate):not(#toast):not(script) { visibility: hidden; }
 .sr-cta { display: block; width: 100%; min-height: 78px; border-radius: 18px; border: 0; background: var(--sun); color: #1a1206; font-size: 22px; font-weight: 800; margin-bottom: 12px; padding: 10px; }
 .sr-cta small { display: block; font-size: 14px; font-weight: 600; opacity: .8; }
 .sr-cta.done { background: var(--green-soft); color: var(--green); border: 2px solid var(--st-done); }
+.sr-cam.lib { border-color: var(--blue); color: var(--blue); }
+.sr-g2 .sr-cam { font-size: 19px; }
+.sr-pickph { margin-top: 10px; padding: 10px; border-radius: 14px; background: var(--warm-soft); }
+.sr-pickph p { margin: 0 0 8px; font-weight: 700; }
+.sr-b.cam { background: var(--sun); border-color: var(--sun); color: #1a1206; }
+.sr-b.lib { border-color: var(--blue); color: var(--blue); }
