@@ -4,7 +4,7 @@
    - Máy nào cũng lưu đầy đủ dữ liệu cục bộ (chạy được khi mất mạng); có mạng thì đẩy thay đổi lên và kéo thay đổi về.
    - Ảnh nhật ký và tệp hồ sơ nằm trong kho lưu trữ `files` (p/<id> là ảnh, f/<id> là tệp). */
 const Sync = (() => {
-  const KINDS = ['projects', 'quotes', 'logs', 'costs', 'docs', 'tasks', 'changes'];
+  const KINDS = ['projects', 'quotes', 'logs', 'costs', 'docs', 'tasks', 'changes', 'materials'];
   const LIB = 'vendor/supabase-js-2.118.0.js';
   const BUCKET = 'files';
   const PAGE = 1000;
@@ -69,7 +69,7 @@ const Sync = (() => {
   function referencedBlobs() {
     const s = new Set();
     if (crew()) { for (const l of [...S.logs, ...S.tasks].filter(crewOk)) blobPaths(l).forEach(p => s.add(p)); for (const d of S.docs.filter(supDoc)) blobPaths(d).forEach(p => s.add(p)); return s; }
-    for (const l of [...S.logs, ...S.projects, ...S.tasks, ...S.changes]) blobPaths(l).forEach(p => s.add(p));
+    for (const l of [...S.logs, ...S.projects, ...S.tasks, ...S.changes, ...S.materials]) blobPaths(l).forEach(p => s.add(p));
     for (const d of S.docs) blobPaths(d).forEach(p => s.add(p));
     return s;
   }
@@ -114,7 +114,7 @@ const Sync = (() => {
       if (!local || local[0] === 'settings') return false;
       const arr = S[local[0]];
       arr.splice(arr.indexOf(local[1]), 1); cur.delete(id);
-      if (['logs', 'projects', 'tasks', 'changes'].includes(local[0])) (local[1].photos || []).forEach(p => DB.del('photos', p));
+      if (['logs', 'projects', 'tasks', 'changes', 'materials'].includes(local[0])) (local[1].photos || []).forEach(p => DB.del('photos', p));
       if (local[0] === 'docs') (local[1].files || []).forEach(f => DB.del('files', f.id));
       if (local[0] === 'projects' && S.ui.pid === id) S.ui.pid = '';
       return true;
@@ -161,7 +161,7 @@ const Sync = (() => {
       for (const r of drop) { delete st.synced[r.id]; (r.photos || []).forEach(p => DB.del('photos', p)); }
       S[k] = S[k].filter(r => keepRec(k, r));
     }
-    for (const k of ['quotes', 'costs', 'docs', 'changes']) {
+    for (const k of ['quotes', 'costs', 'docs', 'changes', 'materials']) {
       const drop = S[k].filter(r => !(k === 'docs' && supDoc(r)));
       if (!drop.length) continue;
       n += drop.length; drop.forEach(r => delete st.synced[r.id]);

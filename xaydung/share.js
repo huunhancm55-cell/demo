@@ -82,7 +82,7 @@ function shareSnapshot(pid) {
   const p = proj(pid), list = tasksOf(pid), st = planStats(list), td = today(), s = S.settings;
   const logs = S.logs.filter(l => l.projectId === pid).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 40);
   // Ảnh: mới nhất trước, tối đa 80 ảnh
-  const dated = [...list.flatMap(t => (t.photos || []).map(id => [t.doneDate || t.start, id])), ...logs.flatMap(l => (l.photos || []).map(id => [l.date, id])), ...(p.photos || []).slice(0, 1).map(id => ['9999', id])];
+  const dated = [...(S.materials || []).filter(m => m.projectId === pid && (m.status === 'chosen' || m.status === 'waiting')).flatMap(m => (m.photos || []).slice(0, 1).map(id => ['9998', id])), ...list.flatMap(t => (t.photos || []).map(id => [t.doneDate || t.start, id])), ...logs.flatMap(l => (l.photos || []).map(id => [l.date, id])), ...(p.photos || []).slice(0, 1).map(id => ['9999', id])];
   const photos = [...new Set(dated.sort((a, b) => b[0].localeCompare(a[0])).map(x => x[1]))].slice(0, 80);
   const keep = new Set(photos), ph = a => (a || []).filter(id => keep.has(id));
   const wk = weekReport(pid, weekStartOf(td));
@@ -93,6 +93,8 @@ function shareSnapshot(pid) {
     week: { from: wk.from, to: wk.to, pctStart: wk.pctStart, done: wk.done.map(t => t.name), next: wk.next.map(t => t.name) },
     tasks: list.map(t => ({ g: t.group, n: t.name, s: t.start, e: taskEnd(t), d: taskDays(t), st: taskState(t, td), dd: t.doneDate || '', acc: accState(t), accDate: t.acc ? t.acc.date : '', ph: ph(t.photos) })),
     logs: logs.map(l => ({ date: l.date, weather: l.weather || '', workers: +l.workers || 0, content: l.content || '', ph: ph(l.photos) })),
+    // Vật liệu đã chốt / chờ chốt (không có giá, nhà cung cấp)
+    materials: (S.materials || []).filter(m => m.projectId === pid && (m.status === 'chosen' || m.status === 'waiting')).map(m => ({ area: m.area || '', name: m.name, brand: m.brand || '', spec: m.spec || '', st: m.status, date: m.chosenDate || '', ph: ph((m.photos || []).slice(0, 1)) })),
     changes: (S.changes || []).filter(c => c.projectId === pid && c.status !== 'draft').map(c => ({ no: c.no, title: c.title || '', status: (CH_STATUS[c.status] || CH_STATUS.draft)[0], days: +c.days || 0, date: c.date })),
     photos,
   };
