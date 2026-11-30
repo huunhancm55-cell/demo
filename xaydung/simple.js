@@ -1,0 +1,146 @@
+'use strict';
+/* "Báo cáo hôm nay" – màn chạm thay vì gõ cho cai thợ (và ai bật Chế độ đơn giản).
+   Một lần gửi: tạo / sửa nhật ký hôm nay, đánh dấu mốc xong (kèm ảnh), báo vướng mắc. */
+
+const SR_ISSUES = ['Thiếu vật tư', 'Thiếu thợ', 'Chờ bản vẽ', 'Chủ nhà đổi ý', 'Khác'];
+const SR_WEATHER = [['☀️', 'Nắng', 0], ['⛅', 'Râm mát', 1], ['🌧️', 'Mưa', 2], ['⛈️', 'Mưa to', 3]];
+const isSimple = () => isCrew() && !isSup() || !!S.ui.simple;
+const myName = () => (window.Sync && Sync.signedIn() ? (Sync.me().name || Sync.me().email.split('@')[0]) : '') || S.settings.rep || '';
+// Nhật ký hôm nay do người này gửi bằng màn đơn giản (mở lại để sửa, không tạo trùng)
+const myTodayLog = pid => S.logs.find(l => l.projectId === pid && l.date === today() && l.simple && l.simple.by === myName());
+// Danh sách tên thợ đã điểm danh ở các lần trước của công trình
+const rosterOf = pid => [...new Set(S.logs.filter(l => l.projectId === pid).sort((a, b) => b.date.localeCompare(a.date)).flatMap(l => (l.simple && l.simple.attend) || []))];
+
+function openSimpleReport(pid) {
+  const live = S.projects.filter(p => !isArchived(p));
+  if (!pid && live.length === 1) pid = live[0].id;
+  const el = openSheet(`<header><h2>Báo cáo hôm nay</h2><button class="btn sm" data-act="closeSheet" type="button">Đóng</button></header><div class="body sr" id="srBody"></div><footer id="srFoot"></footer>`, true);
+  const $s = q => $(q, el);
+  const dt = toDate(today());
+  // Chưa chọn công trình: chọn bằng nút to
+  if (!pid) {
+    $s('#srBody').innerHTML = `<p class="sr-sub">${WD[dt.getDay()]} ${ddmm(today())} · ${esc(myName())}</p><div class="sr-step"><h3><i>1</i>Báo cáo cho công trình nào?</h3>
+      ${live.map(p => `<button type="button" class="sr-pick" data-pid="${p.id}">🏠 ${esc(p.name)}${myTodayLog(p.id) ? '<small>✅ Đã báo cáo hôm nay</small>' : ''}</button>`).join('') || '<p>Chưa có công trình.</p>'}</div>`;
+    $s('#srFoot').innerHTML = '';
+    $s('#srBody').onclick = e => { const b = e.target.closest('[data-pid]'); if (b) { closeSheet(); openSimpleReport(b.dataset.pid); } };
+    return;
+  }
+  // Số thợ mặc định: báo cáo gần nhất của chính người này, không có thì nhật ký gần nhất của công trình
+  const before = S.logs.filter(l => l.projectId === pid && l.date < today()).sort((a, b) => b.date.localeCompare(a.date));
+  const p = proj(pid), old = myTodayLog(pid), prev = before.find(l => l.simple && l.simple.by === myName()) || before[0];
+  const st = {
+    weather: old ? WEATHER.indexOf(old.weather) : -1,
+    workers: old ? +old.workers || 0 : prev ? +prev.workers || 0 : 0,
+    attend: old ? [...((old.simple || {}).attend || [])] : [],
+    showNames: !!(old && (old.simple || {}).attend && old.simple.attend.length),
+    tasks: old ? { ...((old.simple || {}).tasks || {}) } : {},
+    taskPh: {}, photos: old ? [...(old.photos || [])] : [], added: [],
+    issue: old ? ((old.simple || {}).issues || []).length > 0 || !!old.issue : null,
+    issues: old ? [...((old.simple || {}).issues || [])] : [], note: old ? (old.simple || {}).note || '' : '', extra: old ? (old.simple || {}).extra || '' : '',
+  };
+  const roster = () => [...new Set([...rosterOf(pid), ...st.attend])];
+  const td = today();
+  // Việc của hôm nay: đang làm, trễ, bắt đầu trong 2 ngày tới (chưa xong)
+  const work = tasksOf(pid).filter(t => !t.done && (t.start <= addDays(td, 2)) || st.tasks[t.id]).slice(0, 12);
+  const draw = () => {
+    const names = roster();
+    $s('#srBody').innerHTML = `<p class="sr-sub">${WD[dt.getDay()]} ${ddmm(td)} · ${esc(myName())}${old ? ' · <b>đang sửa báo cáo đã gửi</b>' : ''}</p>
+      <div class="sr-step"><h3><i>1</i>Công trình</h3><div class="sr-proj">🏠 ${esc(p.name)}</div></div>
+      <div class="sr-step"><h3><i>2</i>Thời tiết</h3><div class="sr-g4">${SR_WEATHER.map(([ic, lb, i]) => `<button type="button" class="sr-big${st.weather === i ? ' on' : ''}" data-w="${i}" aria-pressed="${st.weather === i}"><b>${ic}</b>${lb}</button>`).join('')}</div></div>
+      <div class="sr-step"><h3><i>3</i>Hôm nay có mấy thợ?</h3>
+        <div class="sr-stepper"><button type="button" data-wk="-1" aria-label="Bớt 1 thợ">−</button><div><div class="sr-n">${st.workers}</div><small>người</small></div><button type="button" data-wk="1" aria-label="Thêm 1 thợ">+</button></div>
+        <button type="button" class="sr-link" data-names>${st.showNames ? '▲ Ẩn điểm danh theo tên' : '👥 Điểm danh theo tên (không bắt buộc)'}</button>
+        ${st.showNames ? `<div class="sr-names">${names.map(n => `<button type="button" class="sr-chip${st.attend.includes(n) ? ' on' : ''}" data-nm="${esc(n)}">${st.attend.includes(n) ? '✓ ' : ''}${esc(n)}</button>`).join('')}
+          <div class="sr-addname"><input id="srName" placeholder="Tên thợ mới" autocomplete="off"><button type="button" class="btn" data-addname>+ Thêm</button></div>
+          ${names.length ? '<p class="sr-hint">Chạm tên ai có mặt hôm nay. Số thợ tự đếm theo tên đã chọn.</p>' : '<p class="sr-hint">Thêm tên một lần, các hôm sau chỉ việc chạm.</p>'}</div>` : ''}</div>
+      <div class="sr-step"><h3><i>4</i>Việc làm hôm nay</h3>
+        ${work.length ? work.map(t => {
+          const s = st.tasks[t.id];
+          return `<div class="sr-task${s ? ' ' + s : ''}"><div class="sr-tn">${esc(t.name)}<small>${s === 'done' ? `XONG HẲN · ${(st.taskPh[t.id] || []).length || 'đã có'} ảnh` : taskState(t, td) === 'late' ? `Trễ ${diffDays(td, taskEnd(t))} ngày` : t.start > td ? `Bắt đầu ${ddmm(t.start)}` : `Hạn ${ddmm(taskEnd(t))}`}</small></div>
+            <div class="sr-2btn"><button type="button" class="sr-b doing${s === 'doing' ? ' on' : ''}" data-tk="${t.id}" data-st="doing" aria-pressed="${s === 'doing'}">${s === 'doing' ? '✓ ' : ''}Có làm</button><button type="button" class="sr-b done${s === 'done' ? ' on' : ''}" data-tk="${t.id}" data-st="done" aria-pressed="${s === 'done'}">${s === 'done' ? '✓ ' : '📷 '}Xong</button></div></div>`;
+        }).join('') + '<p class="sr-hint">Bấm <b>Xong</b> thì app mở máy ảnh — chụp 1 tấm việc đã làm xong.</p>' : ''}
+        <label class="sr-lb" for="srExtra">${work.length ? 'Việc khác (nếu có)' : 'Hôm nay làm gì?'}</label>
+        <textarea id="srExtra" rows="${work.length ? 2 : 3}" placeholder="Bấm 🎤 trên bàn phím để nói thay gõ">${esc(st.extra)}</textarea></div>
+      <div class="sr-step"><h3><i>5</i>Chụp ảnh công trường</h3><button type="button" class="sr-cam" data-cam>📷 CHỤP ẢNH</button>
+        <div class="sr-ths">${st.photos.map(ph => `<span class="sr-th"><img data-ph="${ph}" alt="Ảnh"><button type="button" data-rmph="${ph}" aria-label="Bỏ ảnh">×</button></span>`).join('')}</div></div>
+      <div class="sr-step"><h3><i>6</i>Có vấn đề gì không?</h3>
+        <div class="sr-g2"><button type="button" class="sr-big${st.issue === false ? ' on' : ''}" data-iss="0"><b>👍</b>Bình thường</button><button type="button" class="sr-big warn${st.issue ? ' on' : ''}" data-iss="1"><b>⚠️</b>Có vướng mắc</button></div>
+        ${st.issue ? `<div class="sr-names">${SR_ISSUES.map(x => `<button type="button" class="sr-chip red${st.issues.includes(x) ? ' on' : ''}" data-is="${x}">${st.issues.includes(x) ? '✓ ' : ''}${x}</button>`).join('')}</div>
+          <textarea id="srNote" rows="2" placeholder="Ghi thêm (bấm 🎤 trên bàn phím để nói)">${esc(st.note)}</textarea>` : ''}</div>`;
+    hydratePhotos($s('#srBody'));
+    $s('#srFoot').innerHTML = `<button class="sr-send" type="button" id="srSend">✅ ${old ? 'GỬI LẠI BÁO CÁO' : 'GỬI BÁO CÁO'}</button>`;
+    $s('#srSend').onclick = send;
+  };
+  // Giữ chữ đang gõ khi vẽ lại
+  const keep = () => { if ($s('#srExtra')) st.extra = $s('#srExtra').value; if ($s('#srNote')) st.note = $s('#srNote').value; };
+  el.addEventListener('click', async e => {
+    const b = e.target.closest('button');
+    if (!b || !b.closest('#srBody')) return;
+    keep();
+    const scroll = $s('#srBody').scrollTop;
+    const redraw = () => { draw(); $s('#srBody').scrollTop = scroll; };
+    if (b.dataset.w !== undefined) { st.weather = +b.dataset.w; return redraw(); }
+    if (b.dataset.wk) { st.workers = Math.max(0, st.workers + +b.dataset.wk); return redraw(); }
+    if (b.dataset.names !== undefined) { st.showNames = !st.showNames; return redraw(); }
+    if (b.dataset.nm !== undefined) {
+      const n = b.dataset.nm, i = st.attend.indexOf(n);
+      if (i >= 0) st.attend.splice(i, 1); else st.attend.push(n);
+      st.workers = st.attend.length; return redraw();
+    }
+    if (b.dataset.addname !== undefined) {
+      const n = $s('#srName').value.trim();
+      if (!n) return $s('#srName').focus();
+      if (!st.attend.includes(n)) st.attend.push(n);
+      st.workers = st.attend.length; redraw(); return $s('#srName').focus();
+    }
+    if (b.dataset.tk) {
+      const id = b.dataset.tk, want = b.dataset.st, cur = st.tasks[id];
+      if (cur === want) { delete st.tasks[id]; return redraw(); } // bấm lại thì bỏ chọn
+      if (want === 'done') {
+        const ids = await pickPhotos(false, true);
+        if (!ids.length) return toast('Cần chụp 1 ảnh để báo xong');
+        st.added.push(...ids); st.taskPh[id] = [...(st.taskPh[id] || []), ...ids];
+      }
+      st.tasks[id] = want; return redraw();
+    }
+    if (b.dataset.cam !== undefined) { const ids = await pickPhotos(true, true); st.added.push(...ids); st.photos.push(...ids); return redraw(); }
+    if (b.dataset.rmph) { st.photos = st.photos.filter(x => x !== b.dataset.rmph); return redraw(); }
+    if (b.dataset.iss !== undefined) { st.issue = b.dataset.iss === '1'; if (!st.issue) st.issues = []; return redraw(); }
+    if (b.dataset.is) { const i = st.issues.indexOf(b.dataset.is); if (i >= 0) st.issues.splice(i, 1); else st.issues.push(b.dataset.is); return redraw(); }
+  });
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'srName') { e.preventDefault(); $s('[data-addname]').click(); } });
+  async function send() {
+    keep();
+    const picked = Object.keys(st.tasks);
+    if (st.weather < 0) { toast('Chọn thời tiết hôm nay'); return $s('[data-w]').scrollIntoView({ block: 'center' }); }
+    if (!picked.length && !st.extra.trim() && !st.photos.length && !confirm('Chưa chọn việc nào, chưa chụp ảnh. Vẫn gửi báo cáo?')) return;
+    if (st.issue === null) st.issue = false;
+    // Nội dung nhật ký tự viết từ các việc đã chọn
+    const lines = picked.map(id => { const t = S.tasks.find(x => x.id === id); return t ? `• ${t.name}${st.tasks[id] === 'done' ? ' — XONG' : ''}` : ''; }).filter(Boolean);
+    if (st.extra.trim()) lines.push(st.extra.trim());
+    const by = myName(), allPh = [...st.photos, ...Object.values(st.taskPh).flat().filter(x => !st.photos.includes(x))];
+    const data = {
+      projectId: pid, date: td, weather: WEATHER[st.weather], workers: st.workers, supervisor: by,
+      content: lines.join('\n') || '(Không ghi nội dung)', issue: st.issue ? [st.issues.join(', '), st.note.trim()].filter(Boolean).join(' – ') : '',
+      photos: allPh, simple: { by, at: new Date().toISOString(), tasks: st.tasks, attend: st.attend, issues: st.issues, note: st.note.trim(), extra: st.extra.trim() },
+    };
+    if (old) { (old.photos || []).filter(x => !allPh.includes(x)).forEach(x => DB.del('photos', x)); Object.assign(old, data); }
+    else S.logs.push({ id: uid(), ...data });
+    // Mốc "Xong": đánh dấu xong kèm ảnh chụp lúc bấm Xong
+    let nDone = 0;
+    for (const id of picked) {
+      const t = S.tasks.find(x => x.id === id);
+      if (!t || st.tasks[id] !== 'done' || t.done) continue;
+      t.done = true; t.doneDate = td; if (by) t.doneBy = by;
+      t.photos = [...(t.photos || []), ...(st.taskPh[id] || [])];
+      nDone++;
+    }
+    save(); render();
+    $s('#srBody').innerHTML = `<div class="sr-ok"><div class="sr-okic">✅</div><h3>Đã gửi báo cáo</h3><p>${esc(p.name)}<br>${ddmm(td)} · ${st.workers} thợ${nDone ? ` · ${nDone} việc xong` : ''}${st.issue ? ' · có vướng mắc' : ''}</p></div>`;
+    $s('#srFoot').innerHTML = '<button class="sr-send" type="button" data-act="closeSheet">Về trang chính</button>';
+  }
+  draw();
+}
+
+Object.assign(ACT, { simpleReport: d => openSimpleReport(d.id || '') });
+window.openSimpleReport = openSimpleReport;

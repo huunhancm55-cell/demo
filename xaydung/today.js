@@ -38,7 +38,14 @@ VIEWS.today = function () {
   const task = (t, extra) => `<div class="td-item tap" data-act="openProgress" data-id="${t.projectId}"><div class="grow" style="min-width:0"><div class="clip">${esc(t.name)}</div><div class="small muted clip">${pn(t.projectId)} · ${esc(t.group)}</div></div>${extra}</div>`;
   const sec = (icon, title, n, body, cls = '') => (n ? `<div class="card td-sec${cls ? ' td-' + cls : ''}"><div class="row between"><b>${icon} ${title}</b><span class="badge ${cls === 'bad' ? 'red' : cls === 'warn' ? 'orange' : ''}">${n}</span></div>${body}</div>` : '');
   const more = (list, max, fn) => list.slice(0, max).map(fn).join('') + (list.length > max ? `<div class="small muted mt">… và ${list.length - max} mục khác</div>` : '');
-  let h = `<div class="td-head"><div class="td-date">${WD[dt.getDay()]}, ${fdate(d.td)}</div><div class="small muted">${d.urgent ? `${d.urgent} việc cần xử lý` : 'Không có việc gấp'} · ${S.projects.filter(p => !isArchived(p)).length} công trình đang làm</div></div>`;
+  // Cai thợ / chế độ đơn giản: nút to "Báo cáo hôm nay" cho từng công trình
+  const live = S.projects.filter(p => !isArchived(p));
+  const cta = typeof isSimple === 'function' && isSimple() ? live.map(p => {
+    const lg = myTodayLog(p.id);
+    return lg ? `<button type="button" class="sr-cta done" data-act="simpleReport" data-id="${p.id}">✅ Đã báo cáo lúc ${new Date(lg.simple.at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}<small>${esc(p.name)} · bấm để sửa</small></button>`
+      : `<button type="button" class="sr-cta" data-act="simpleReport" data-id="${p.id}">📝 BÁO CÁO HÔM NAY<small>${esc(p.name)}</small></button>`;
+  }).join('') : '';
+  let h = cta + `<div class="td-head"><div class="td-date">${WD[dt.getDay()]}, ${fdate(d.td)}</div><div class="small muted">${d.urgent ? `${d.urgent} việc cần xử lý` : 'Không có việc gấp'} · ${S.projects.filter(p => !isArchived(p)).length} công trình đang làm</div></div>`;
   h += `<div class="td-grid">`;
   h += sec('⚠️', 'Trễ tiến độ', d.late.length, more(d.late, 6, t => task(t, `<span class="badge red">Trễ ${diffDays(d.td, taskEnd(t))} ngày</span>`)), 'bad');
   h += sec('📅', 'Hạn hôm nay', d.dueToday.length + d.startToday.length,
@@ -56,6 +63,6 @@ VIEWS.today = function () {
 };
 
 Object.assign(ACT, {
-  todayLog: d => { S.ui.pid = d.id; S.ui.tab = 'logs'; save(); render(); formLog(); },
+  todayLog: d => { if (typeof isSimple === 'function' && isSimple()) return openSimpleReport(d.id); S.ui.pid = d.id; S.ui.tab = 'logs'; save(); render(); formLog(); },
 });
 window.todayCount = todayCount;

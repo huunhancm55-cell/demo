@@ -440,6 +440,8 @@ function render() {
   main.innerHTML = VIEWS[tab]();
   hydratePhotos(main);
 }
+// Công tắc "Chế độ đơn giản" (máy này): nhật ký bằng màn chạm Báo cáo hôm nay
+const simpleToggleHTML = () => `<div class="card"><label class="chk row between" style="gap:12px"><span><b>Chế độ đơn giản</b><br><span class="small muted">Ghi nhật ký bằng màn chạm “Báo cáo hôm nay”: nút to, chọn thay vì gõ. Cai thợ luôn dùng chế độ này.</span></span><input type="checkbox" data-act="toggleSimple"${S.ui.simple ? ' checked' : ''}></label></div>`;
 const isArchived = p => p.status === 'paused' || p.status === 'done';
 const empty = (icon, title, text, btns = '') => `<div class="empty"><div class="big">${icon}</div><h3>${title}</h3><p>${text}</p><div class="btns">${btns}</div></div>`;
 
@@ -585,6 +587,7 @@ const VIEWS = {
       return `<div class="list">${Sync.card()}
         <div class="card"><div class="bold mb">👷 Tài khoản ${isSup() ? 'giám sát' : 'cai thợ / đội thợ'}</div><p class="small">${esc(me.name || me.email)}${me.name ? ` <span class="muted">· ${esc(me.email)}</span>` : ''}</p>
           <p class="small muted mt">Được giao ${S.projects.length} công trình. ${isSup() ? 'Giám sát cập nhật tiến độ, nghiệm thu, in biên bản, ghi nhật ký và lập báo cáo tuần' : 'Cai thợ đánh dấu xong mốc (kèm ảnh) và ghi nhật ký'}; báo giá, chi phí, hồ sơ do chủ thầu quản lý.</p></div>
+        ${isSup() ? simpleToggleHTML() : ''}
         <div class="card"><div class="bold mb">Cài đặt ứng dụng</div><p class="small"><b>iPhone:</b> mở bằng Safari → Chia sẻ → "Thêm vào Màn hình chính".<br><b>Android:</b> Chrome → menu ⋮ → "Cài đặt ứng dụng".</p></div></div>`;
     }
     return `<div class="list">
@@ -605,6 +608,7 @@ const VIEWS = {
       <div class="btns"><button class="btn" data-act="backup">⬇ Xuất sao lưu</button><button class="btn" data-act="restore">⬆ Nhập sao lưu</button>
       ${window.Sync?.signedIn() ? '' : '<button class="btn" data-act="sample">Thêm dữ liệu mẫu</button>'}<button class="btn danger" data-act="wipe">${window.Sync?.signedIn() ? 'Xóa dữ liệu trên máy này' : 'Xóa toàn bộ'}</button></div>
       <input type="file" id="restoreFile" accept=".json,application/json" hidden></div>
+    ${simpleToggleHTML()}
     <div class="card"><div class="bold mb">Cài đặt ứng dụng</div>
       <p class="small pre"><b>iPhone / iPad:</b> mở trang này bằng Safari → nút Chia sẻ → "Thêm vào Màn hình chính".
 <b>Windows:</b> mở bằng Edge hoặc Chrome → biểu tượng cài đặt trên thanh địa chỉ → "Cài đặt ứng dụng".
@@ -743,6 +747,12 @@ function formProject(id) {
 
 function formLog(id) {
   if (isCrew() && !S.projects.length) return toast('Chưa được giao công trình nào');
+  // Chế độ đơn giản: ghi mới / sửa báo cáo hôm nay của mình bằng màn chạm
+  if (typeof isSimple === 'function' && isSimple()) {
+    const l0 = id && S.logs.find(x => x.id === id);
+    if (!id) return openSimpleReport(S.ui.pid && !isArchived(proj(S.ui.pid) || {}) ? S.ui.pid : '');
+    if (l0 && l0.simple && l0 === myTodayLog(l0.projectId)) return openSimpleReport(l0.projectId);
+  }
   if (!needProject()) return;
   const l = S.logs.find(x => x.id === id);
   openForm({
@@ -1130,6 +1140,7 @@ const ACT = {
   go: d => { if (isCrew() && !CREW_TABS.includes(d.tab)) return; S.ui.pid = d.id; S.ui.tab = d.tab; save(); render(); window.scrollTo(0, 0); },
   add: () => ({ projects: formProject, quotes: formQuote, logs: formLog, costs: formCost, docs: formDoc }[S.ui.tab] || formProject)(),
   allGantt: () => openAllChart(),
+  toggleSimple: () => { S.ui.simple = !S.ui.simple; save(); render(); toast(S.ui.simple ? 'Đã bật chế độ đơn giản' : 'Đã tắt chế độ đơn giản'); },
   pArch: d => { S.ui.parch = !!d.id; save(); render(); window.scrollTo(0, 0); },
   pArchF: d => { S.ui.pafilter = d.id; save(); render(); },
   archive: d => {
