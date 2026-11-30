@@ -173,6 +173,27 @@ function planFromQuote(q) {
   return out;
 }
 
+// ---------- Sổ vật liệu đã chốt ----------
+const MAT_STATUS = { proposed: ['Đề xuất', ''], waiting: ['Chờ chủ nhà chốt', 'orange'], chosen: ['Đã chốt', 'green'], replaced: ['Đã thay', ''] };
+const matsOf = pid => (S.materials || []).filter(m => m.projectId === pid).sort((a, b) => String(a.area || '').localeCompare(String(b.area || ''), 'vi') || ({ waiting: 0, chosen: 1, proposed: 2, replaced: 3 }[a.status] - { waiting: 0, chosen: 1, proposed: 2, replaced: 3 }[b.status]));
+// Các bản đã bị thay (cũ nhất cuối)
+function matHistory(m) {
+  const out = [];
+  let r = m;
+  while (r && r.replaces && out.length < 20) { r = S.materials.find(x => x.id === r.replaces); if (r) out.push(r); }
+  return out;
+}
+function materialsHTML(pid, list, withPrice) {
+  const p = proj(pid) || {}, s = S.settings;
+  const th = x => `<th bgcolor="#eeeeee" style="background-color:#eeeeee">${x}</th>`;
+  return `<p class="c"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b><u>Độc lập – Tự do – Hạnh phúc</u></b></p>
+<h1>BẢNG CHỐT VẬT LIỆU, THIẾT BỊ HOÀN THIỆN</h1><p class="c">Công trình: <b>${esc(p.name || '')}</b>${p.address ? ' – ' + esc(p.address) : ''}</p>
+<table><tr>${['STT', 'Vị trí / hạng mục', 'Vật liệu (tên, mã, thương hiệu)', 'Màu / quy cách', ...(withPrice ? ['Đơn giá (đ)'] : []), 'Chốt', 'Ảnh mẫu'].map(th).join('')}</tr>
+${list.map((m, i) => `<tr><td class="c">${i + 1}</td><td>${esc(m.area || '')}</td><td><b>${esc(m.name)}</b>${m.brand ? '<br>' + esc(m.brand) : ''}${m.supplier ? '<br><i>NCC: ' + esc(m.supplier) + '</i>' : ''}</td><td>${esc(m.spec || '')}</td>${withPrice ? `<td class="r">${+m.price ? fmt(m.price) + (m.unit ? '/' + esc(m.unit) : '') : ''}</td>` : ''}<td>${m.status === 'chosen' ? `${fdate(m.chosenDate)}${m.chosenBy ? '<br>' + esc(m.chosenBy) : ''}` : '<i>chờ chốt</i>'}</td><td class="c">${(m.photos || [])[0] && photoCache.get(m.photos[0]) ? `<img src="${photoCache.get(m.photos[0])}" style="width:90px;height:70px;object-fit:cover">` : ''}</td></tr>`).join('')}</table>
+<p><i>Bên A xác nhận đã chọn các vật liệu, thiết bị trên. Mọi thay đổi sau ngày chốt được lập bổ sung và có thể phát sinh chi phí, thời gian.</i></p>
+<table class="nb signs"><tr><td class="c"><b>BÊN A (CHỦ NHÀ)</b><br><i>(Ký, ghi rõ họ tên)</i><br><br><br><br><br><b>${esc(p.client || '')}</b></td><td class="c"><b>BÊN B (NHÀ THẦU)</b><br><i>(Ký, ghi rõ họ tên)</i><br><br><br><br><br><b>${esc(s.rep || '')}</b></td></tr></table>`;
+}
+
 // Tóm tắt trên thẻ dự án
 function progressSummaryHTML(p) {
   const list = tasksOf(p.id);
@@ -267,7 +288,7 @@ function payCardHTML(pid, detailsOpen) {
 }
 
 // ---------- Biểu đồ thời gian: kế hoạch (thanh xám) và thực tế (thanh màu theo trạng thái) ----------
-function chartHTML(pid, list, show, width) {
+function chartHTML(pid, list, show, width, edit) {
   const td = today(), rows = list.filter(show);
   if (!rows.length) return '<p class="muted small">Không có mốc nào.</p>';
   const NAME = width < 640 ? 132 : 250;
@@ -302,14 +323,76 @@ function chartHTML(pid, list, show, width) {
     const tip = `${t.name}\nKế hoạch: ${fdate(t.start)} – ${fdate(taskEnd(t))} (${taskDays(t)} ngày)\n${status}${pay ? `\n💰 ${pay.cap}: ${fmt(pay.amount)} đ${pay.state === 'paid' ? ' (đã thu)' : pay.state === 'due' ? ' (đến hạn thu)' : ''}` : ''}`;
     const act = s === 'done' ? bar(t.doneDate < t.start ? t.doneDate : t.start, t.doneDate, 'done', '✓') : (s === 'doing' || s === 'late') ? bar(t.start, td, s, s === 'late' ? '⚠' : '') : '';
     const pe = x(addDays(taskEnd(t), 1));
-    html += `<div class="gt-row" data-edit="${t.id}" data-tip="${esc(tip)}"><div class="gt-name" style="width:${NAME}px">${t.ps ? '➕ ' : ''}${esc(t.name)}</div><div class="gt-track" style="width:${W}px"><i class="gt-plan" style="left:${x(t.start)}px;width:${Math.max(ppd, pe - x(t.start))}px"></i>${act}${pay ? `<b class="gt-pay" style="left:${Math.max(pe, act ? x(addDays(s === 'done' ? t.doneDate : td, 1)) + 16 : pe) + 4}px">💰</b>` : ''}</div></div>`;
+    html += `<div class="gt-row" data-edit="${t.id}" data-tip="${esc(tip)}"><div class="gt-name" style="width:${NAME}px">${t.ps ? '➕ ' : ''}${esc(t.name)}</div><div class="gt-track" style="width:${W}px"><i class="gt-plan${edit && !t.done ? ' drag' : ''}"${edit && !t.done ? ` data-drag="${t.id}" title="Kéo để dời ngày · kéo mép phải để đổi số ngày"` : ''} style="left:${x(t.start)}px;width:${Math.max(ppd, pe - x(t.start))}px">${edit && !t.done ? '<b class="gt-rs"></b>' : ''}</i>${act}${pay ? `<b class="gt-pay" style="left:${Math.max(pe, act ? x(addDays(s === 'done' ? t.doneDate : td, 1)) + 16 : pe) + 4}px">💰</b>` : ''}</div></div>`;
   }
   return `<div class="gt-legend small"><span><i class="sw plan"></i>Kế hoạch</span><span><i class="sw done"></i>✓ Đã xong</span><span><i class="sw doing"></i>Đang làm</span><span><i class="sw late"></i>⚠ Trễ</span><span><i class="sw today"></i>Hôm nay</span><span>💰 Đợt thanh toán</span></div>
-    <div class="gantt"><div class="gt-in" style="--wk:${7 * ppd}px;--off:${x(firstMon)}px">
+    ${edit ? '<p class="small muted mb">Kéo thanh xám để dời ngày, kéo mép phải để đổi số ngày làm.</p>' : ''}
+    <div class="gantt"><div class="gt-in" data-ppd="${ppd}" style="--wk:${7 * ppd}px;--off:${x(firstMon)}px">
       <div class="gt-row gt-head"><div class="gt-name small muted" style="width:${NAME}px">Mốc / công việc</div><div class="gt-track" style="width:${W}px">${ticks.join('')}</div></div>
       ${html}
       <div class="gt-today" style="left:${NAME + x(td) + Math.round(ppd / 2)}px"><span>Hôm nay ${ddmm(td)}</span></div>
     </div></div>`;
+}
+
+// ---------- Biểu đồ chung mọi công trình đang làm: mỗi công trình một dòng + các giai đoạn ----------
+function allChartHTML(width, showDone) {
+  const td = today(), projs = S.projects.filter(p => !isArchived(p) && tasksOf(p.id).length);
+  if (!projs.length) return '<p class="muted">Chưa có công trình nào lập tiến độ.</p>';
+  const NAME = width < 640 ? 140 : 260;
+  const all = projs.flatMap(p => tasksOf(p.id));
+  let start = all.reduce((m, t) => (t.start < m ? t.start : m), all[0].start), end = all.reduce((m, t) => [taskEnd(t), t.doneDate || '', m].reduce((a, b) => (b > a ? b : a)), td);
+  if (!showDone) { const st2 = addDays(td, -30); if (st2 > start) start = st2; }
+  start = addDays(start, -2); end = addDays(end, 4);
+  end = addDays(end, Math.ceil(diffDays(end, start) * 0.06) + 3); // chừa chỗ cho nhãn % cuối dòng
+  const days = diffDays(end, start) + 1, ppd = Math.max(width >= 800 ? 1.2 : 3, Math.min(20, (width - NAME - 4) / days)), W = Math.ceil(days * ppd);
+  const x = iso => Math.round(diffDays(iso, start) * ppd);
+  const span = (a, b) => { const l = Math.max(0, x(a)), r = Math.max(l + 2, x(addDays(b, 1))); return `left:${l}px;width:${Math.max(ppd, r - l)}px`; };
+  let firstMon = start; while (toDate(firstMon).getDay() !== 1) firstMon = addDays(firstMon, 1);
+  const step = 7 * ppd >= 46 ? 7 : 7 * ppd >= 20 ? 14 : 28, ticks = [];
+  for (let d = firstMon; d <= end; d = addDays(d, step)) ticks.push(`<span style="left:${x(d)}px">${ddmm(d)}</span>`);
+  let rows = '';
+  for (const p of projs) {
+    const list = tasksOf(p.id), st = planStats(list), s0 = list.reduce((m, t) => (t.start < m ? t.start : m), list[0].start), e0 = st.finish;
+    const doneTo = st.pct ? addDays(s0, Math.round(diffDays(e0, s0) * st.pct / 100)) : '';
+    rows += `<div class="gt-row g gt-proj" data-act="openProgress" data-id="${p.id}" data-tip="${esc(`${p.name}\n${fdate(s0)} – ${fdate(e0)} · ${st.pct}% hoàn thành${st.late ? `\n⚠ Trễ ${st.lateDays} ngày (${st.late} mốc)` : ''}`)}"><div class="gt-name" style="width:${NAME}px">${esc(p.name)}</div><div class="gt-track" style="width:${W}px"><i class="gt-plan" style="${span(s0, e0)}"></i>${doneTo ? `<i class="gt-act done" style="${span(s0, doneTo)}"></i>` : ''}<b class="gt-g ${st.late ? 'late' : ''}" style="left:${x(addDays(e0, 1)) + 4}px">${st.pct}%${st.late ? ' ⚠' : ''}</b></div></div>`;
+    const groups = [];
+    for (const t of list) { let g = groups.find(y => y.name === t.group); if (!g) groups.push(g = { name: t.group, items: [] }); g.items.push(t); }
+    for (const g of groups) {
+      const gs = g.items.reduce((m, t) => (t.start < m ? t.start : m), g.items[0].start), ge = g.items.reduce((m, t) => (taskEnd(t) > m ? taskEnd(t) : m), '');
+      const done = g.items.every(t => t.done), late = g.items.some(t => taskState(t, td) === 'late'), doing = !done && gs <= td;
+      if (done && !showDone) continue;
+      if (ge < start) continue;
+      const cls = done ? 'done' : late ? 'late' : doing ? 'doing' : '';
+      rows += `<div class="gt-row gt-sub" data-act="openProgress" data-id="${p.id}" data-tip="${esc(`${p.name} › ${g.name}\n${fdate(gs)} – ${fdate(ge)} · ${g.items.filter(t => t.done).length}/${g.items.length} mốc${late ? '\n⚠ Có mốc trễ' : ''}`)}"><div class="gt-name" style="width:${NAME}px">${esc(g.name)}</div><div class="gt-track" style="width:${W}px">${cls ? `<i class="gt-act ${cls} gt-gbar" style="${span(gs, ge)}"></i>` : `<i class="gt-plan" style="${span(gs, ge)}"></i>`}</div></div>`;
+    }
+  }
+  return `<div class="gt-legend small"><span><i class="sw plan"></i>Kế hoạch</span><span><i class="sw done"></i>Đã xong</span><span><i class="sw doing"></i>Đang làm</span><span><i class="sw late"></i>Có mốc trễ</span><span><i class="sw today"></i>Hôm nay</span></div>
+    <div class="gantt"><div class="gt-in" style="--wk:${7 * ppd}px;--off:${x(firstMon)}px">
+      <div class="gt-row gt-head"><div class="gt-name small muted" style="width:${NAME}px">Công trình / giai đoạn</div><div class="gt-track" style="width:${W}px">${ticks.join('')}</div></div>
+      ${rows}
+      <div class="gt-today" style="left:${NAME + x(td) + Math.round(ppd / 2)}px"><span>Hôm nay ${ddmm(td)}</span></div>
+    </div></div>`;
+}
+function openAllChart() {
+  let showDone = false;
+  const el = openSheet(`<header><h2>📊 Tiến độ tất cả công trình</h2><button class="btn sm" data-act="closeSheet" type="button">Đóng</button></header><div class="body" id="acBody"></div>`, true);
+  el.classList.add('xwide');
+  const tip = document.createElement('div'); tip.className = 'gt-tip'; tip.hidden = true; el.appendChild(tip);
+  const draw = () => {
+    const b = $('#acBody', el);
+    b.innerHTML = `<div class="row between wrap mb" style="gap:8px"><span class="small muted">Xem chồng lịch giữa các công trình để xếp đội thợ. Bấm một dòng để mở tiến độ công trình đó.</span><label class="chk small"><input type="checkbox" id="acDone"${showDone ? ' checked' : ''}> Hiện cả giai đoạn đã xong</label></div><div id="acChart"></div>`;
+    $('#acChart', el).innerHTML = allChartHTML(b.clientWidth - 28, showDone);
+    $('#acDone', el).onchange = e => { showDone = e.target.checked; draw(); };
+  };
+  el.addEventListener('mousemove', e => {
+    const r = e.target.closest('[data-tip]');
+    if (!r) { tip.hidden = true; return; }
+    tip.textContent = r.dataset.tip; tip.hidden = false;
+    tip.style.left = Math.min(innerWidth - tip.offsetWidth - 8, e.clientX + 14) + 'px';
+    tip.style.top = (e.clientY + 16 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 10 : e.clientY + 16) + 'px';
+  });
+  el.addEventListener('mouseleave', () => { tip.hidden = true; });
+  draw();
 }
 
 // Chọn ảnh (máy ảnh hoặc thư viện), trả về danh sách mã ảnh đã lưu
@@ -341,7 +424,7 @@ function openProgress(pid) {
   const tabsHTML = () => {
     if (crew && !sup) return '';
     const w = accWaiting(pid).length, n = changesOf(pid).length;
-    return `<div class="pg-tabs" role="tablist">${[['plan', '📅 Tiến độ'], ['acc', `📋 Nghiệm thu${w ? ` <span class="badge orange">${w}</span>` : ''}`], ['chg', `➕ Phát sinh${n ? ` <span class="badge">${n}</span>` : ''}`], ['rep', '📰 Báo cáo tuần']].filter(([k]) => !sup || SUP_TABS.includes(k))
+    return `<div class="pg-tabs" role="tablist">${[['plan', '📅 Tiến độ'], ['acc', `📋 Nghiệm thu${w ? ` <span class="badge orange">${w}</span>` : ''}`], ['chg', `➕ Phát sinh${n ? ` <span class="badge">${n}</span>` : ''}`], ['mat', `🎨 Vật liệu${(() => { const w = matsOf(pid).filter(m => m.status === 'waiting').length; return w ? ` <span class="badge orange">${w}</span>` : ''; })()}`], ['rep', '📰 Báo cáo tuần']].filter(([k]) => !sup || SUP_TABS.includes(k))
       .map(([k, v]) => `<button class="${tab === k ? 'on' : ''}" type="button" role="tab" aria-selected="${tab === k}" data-tab="${k}">${v}</button>`).join('')}</div>`;
   };
   if (!S.ui.pgView) S.ui.pgView = innerWidth >= 900 ? 'chart' : 'list';
@@ -518,7 +601,7 @@ function openProgress(pid) {
               ${STATE_BADGE(t, td)}</div>`).join('') + (undone > 1 ? `<div class="pg-gf"><button class="linkbtn" type="button" data-gdone="${esc(g.name)}">✓ Xong cả nhóm (${undone} mốc)</button></div>` : '') : ''}
         </div>`;
       }).join('') || '<p class="muted small">Không có mốc nào.</p>'}`;
-    if (S.ui.pgView === 'chart') $p('#pgChart').innerHTML = chartHTML(pid, list, show, $p('#pgBody').clientWidth - 28);
+    if (S.ui.pgView === 'chart') $p('#pgChart').innerHTML = chartHTML(pid, list, show, $p('#pgBody').clientWidth - 28, !crew);
     if (crew) { $p('#pgFoot').innerHTML = '<p class="small muted">Bấm ô tròn để đánh dấu xong (kèm ảnh) · bấm tên mốc để thêm ảnh, ghi chú</p>'; return; }
     $p('#pgFoot').innerHTML = `<button class="btn" type="button" id="pgAdd">+ Thêm mốc</button><button class="btn" type="button" id="pgShift">Dời kế hoạch</button><button class="btn danger" type="button" id="pgReset">Xóa kế hoạch</button>`;
     $p('#pgAdd').onclick = () => drawEdit(null);
@@ -749,6 +832,101 @@ function openProgress(pid) {
     if ($p('#shCopy')) $p('#shCopy').onclick = () => copy(link, 'Đã sao chép link');
   };
 
+  // ---- Sổ vật liệu đã chốt ----
+  let matFilter = 'all';
+  const drawMaterials = () => {
+    const all = matsOf(pid), cur = all.filter(m => m.status !== 'replaced');
+    const cnt = k => cur.filter(m => m.status === k).length;
+    const show = cur.filter(m => matFilter === 'all' || m.status === matFilter);
+    const areas = [...new Set(show.map(m => m.area || 'Khác'))];
+    $p('#pgBody').innerHTML = tabsHTML() + `<div class="stats three">
+        <div class="stat"><div class="k">Đã chốt</div><div class="v pos">${cnt('chosen')}</div></div>
+        <div class="stat"><div class="k">Chờ chủ nhà chốt</div><div class="v ${cnt('waiting') ? 'warn' : ''}">${cnt('waiting')}</div></div>
+        <div class="stat"><div class="k">Đang đề xuất</div><div class="v">${cnt('proposed')}</div></div></div>
+      <p class="small muted mb">Ghi lại vật liệu, thiết bị đã chốt (mẫu gạch, màu sơn, thiết bị vệ sinh…) kèm ảnh mẫu, ngày và người chốt. Đổi vật liệu sau khi chốt thì bản cũ được giữ trong lịch sử. Chủ nhà xem được danh sách này qua link tiến độ (không hiện giá).</p>
+      <div class="chips">${[['all', 'Tất cả'], ['waiting', 'Chờ chốt'], ['chosen', 'Đã chốt'], ['proposed', 'Đề xuất']].map(([k, v]) => `<button class="chip ${matFilter === k ? 'on' : ''}" type="button" data-mf="${k}">${v}</button>`).join('')}</div>
+      ${show.length ? areas.map(a => `<div class="mat-area">${esc(a)}</div>${show.filter(m => (m.area || 'Khác') === a).map(m => {
+        const hist = matHistory(m);
+        return `<div class="mat-row tap mat-${m.status}" data-mat="${m.id}">${(m.photos || [])[0] ? `<img class="mat-ph" data-ph="${m.photos[0]}" alt="">` : '<span class="mat-ph none">🎨</span>'}
+          <div class="grow" style="min-width:0"><div class="pg-nm"><b>${esc(m.name || '(chưa có tên)')}</b></div>
+            <div class="small muted">${esc([m.brand, m.spec].filter(Boolean).join(' · '))}</div>
+            <div class="small ${m.status === 'chosen' ? 'pos' : m.status === 'waiting' ? 'warn' : 'muted'}">${m.status === 'chosen' ? `✓ Chốt ${fdate(m.chosenDate)}${m.chosenBy ? ' · ' + esc(m.chosenBy) : ''}` : MAT_STATUS[m.status][0]}${hist.length ? ` · đổi ${hist.length} lần` : ''}</div></div>
+          ${m.status !== 'chosen' ? `<button class="btn sm primary" type="button" data-mchoose="${m.id}">Chốt</button>` : ''}</div>`;
+      }).join('')}`).join('') : `<p class="muted">${cur.length ? 'Không có mục nào.' : 'Chưa có vật liệu nào. Bấm “+ Thêm vật liệu” để ghi mẫu đề xuất hoặc mẫu đã chốt.'}</p>`}`;
+    hydratePhotos($p('#pgBody'));
+    $p('#pgFoot').innerHTML = `<button class="btn" type="button" id="mtPrint">🖨 In bảng chốt</button><button class="btn primary" type="button" id="mtAdd">+ Thêm vật liệu</button>`;
+    $p('#mtAdd').onclick = () => drawMaterial(null);
+    $p('#mtPrint').onclick = async () => {
+      const list = cur.filter(m => m.status === 'chosen' || m.status === 'waiting');
+      if (!list.length) return toast('Chưa có vật liệu đã chốt / chờ chốt để in');
+      const withPrice = confirm('In kèm đơn giá?\nOK = có đơn giá · Hủy = không in giá (gửi chủ nhà)');
+      for (const m of list) for (const id of (m.photos || []).slice(0, 1)) await getPhoto(id);
+      printHTML(`<div class="ct">${materialsHTML(pid, list, withPrice)}</div>`);
+    };
+  };
+  const chooseMat = id => {
+    const m = S.materials.find(x => x.id === id);
+    if (!m) return;
+    const who = prompt('Người chốt (VD: chủ nhà, anh Minh):', m.chosenBy || proj(pid).client || 'Chủ nhà');
+    if (who === null) return;
+    Object.assign(m, { status: 'chosen', chosenDate: today(), chosenBy: who.trim() });
+    commit(); toast(`Đã chốt ${m.name}`); draw();
+  };
+  const drawMaterial = (id, replaceOf) => {
+    const orig = id ? S.materials.find(x => x.id === id) : null, base = replaceOf ? S.materials.find(x => x.id === replaceOf) : null;
+    const m = orig ? JSON.parse(JSON.stringify(orig)) : { id: uid(), projectId: pid, area: base ? base.area : '', name: '', brand: '', spec: '', supplier: '', unit: base ? base.unit : '', price: 0, photos: [], status: 'proposed', chosenDate: '', chosenBy: '', note: '', ...(base ? { replaces: base.id } : {}) };
+    const added = [], areas = [...new Set(matsOf(pid).map(x => x.area).filter(Boolean))];
+    const hist = orig ? matHistory(orig) : [];
+    $p('#pgBody').innerHTML = `${base ? `<div class="card mb due-card small">Đổi vật liệu cho <b>${esc(base.area || '')}</b>: thay “${esc(base.name)}” (đã chốt ${fdate(base.chosenDate)}). Bản cũ được giữ trong lịch sử.</div>` : ''}
+      <div class="fields">
+        <div class="full"><label for="mtArea">Vị trí / hạng mục</label><input id="mtArea" list="mtAreas" value="${esc(m.area)}" placeholder="VD: Gạch lát nền tầng 1"><datalist id="mtAreas">${[...areas, 'Gạch lát nền', 'Gạch ốp vệ sinh', 'Sơn nội thất', 'Sơn ngoại thất', 'Thiết bị vệ sinh', 'Đá cầu thang', 'Cửa', 'Đèn', 'Trần thạch cao'].map(a => `<option value="${esc(a)}">`).join('')}</datalist></div>
+        <div class="full"><label for="mtName">Tên / mã vật liệu</label><input id="mtName" value="${esc(m.name)}" placeholder="VD: Gạch Viglacera ECO-6012 60×60"></div>
+        <div><label for="mtBrand">Thương hiệu</label><input id="mtBrand" value="${esc(m.brand)}"></div>
+        <div><label for="mtSpec">Màu / quy cách</label><input id="mtSpec" value="${esc(m.spec)}" placeholder="VD: xám nhạt, men mờ"></div>
+        <div><label for="mtSup">Nhà cung cấp</label><input id="mtSup" value="${esc(m.supplier)}"></div>
+        <div><label for="mtPrice">Đơn giá (không hiện cho chủ nhà)</label><input id="mtPrice" data-money inputmode="numeric" class="right" value="${+m.price ? fmt(m.price) : ''}" placeholder="đ / ${esc(m.unit || 'đơn vị')}"></div>
+        <div><label for="mtUnit">Đơn vị</label><input id="mtUnit" value="${esc(m.unit || '')}" placeholder="m², viên, bộ…"></div>
+        <div><label for="mtSt">Trạng thái</label><select id="mtSt">${Object.entries(MAT_STATUS).filter(([k]) => k !== 'replaced' || m.status === 'replaced').map(([k, v]) => `<option value="${k}"${m.status === k ? ' selected' : ''}>${v[0]}</option>`).join('')}</select></div>
+        <div><label for="mtDate">Ngày chốt</label><input type="date" id="mtDate" value="${esc(m.chosenDate)}"></div>
+        <div><label for="mtBy">Người chốt</label><input id="mtBy" value="${esc(m.chosenBy)}" placeholder="VD: Chủ nhà – anh Minh"></div>
+        <div class="full"><label for="mtNote">Ghi chú</label><textarea id="mtNote" rows="2">${esc(m.note || '')}</textarea></div>
+        <div class="full"><label>Ảnh mẫu / ảnh xác nhận</label><div class="thumbs" id="mtPh"></div><div class="mt"><button type="button" class="btn sm" id="mtAddPh">📷 Thêm ảnh</button></div></div>
+        ${hist.length ? `<div class="full"><label>Lịch sử thay đổi</label>${hist.map(h => `<div class="small mat-hist">⟲ ${esc(h.name)}${h.spec ? ' · ' + esc(h.spec) : ''} — chốt ${fdate(h.chosenDate)}${h.chosenBy ? ' (' + esc(h.chosenBy) + ')' : ''}, đã thay</div>`).join('')}</div>` : ''}
+      </div>`;
+    const drawPh = () => { $p('#mtPh').innerHTML = m.photos.map(ph => `<div class="ph"><img data-ph="${ph}" data-act="viewPhoto" alt="Ảnh mẫu"><button type="button" data-rmph="${ph}" aria-label="Bỏ ảnh">×</button></div>`).join(''); hydratePhotos($p('#mtPh')); };
+    drawPh();
+    $p('#mtSt').onchange = e => { if (e.target.value === 'chosen' && !$p('#mtDate').value) { $p('#mtDate').value = today(); if (!$p('#mtBy').value) $p('#mtBy').value = proj(pid).client || 'Chủ nhà'; } };
+    $p('#pgBody').onclick = async e => {
+      if (e.target.id === 'mtAddPh') { const ids = await pickPhotos(true); added.push(...ids); m.photos.push(...ids); drawPh(); }
+      else if (e.target.dataset.rmph) { m.photos = m.photos.filter(x => x !== e.target.dataset.rmph); drawPh(); }
+    };
+    const cleanup = keep => added.filter(ph => !keep || !m.photos.includes(ph)).forEach(ph => DB.del('photos', ph));
+    $p('#pgFoot').innerHTML = `<button class="btn" type="button" id="mtBack">← Vật liệu</button>${orig && orig.status === 'chosen' ? '<button class="btn" type="button" id="mtSwap">⟲ Đổi vật liệu</button>' : ''}${orig ? '<button class="btn danger" type="button" id="mtDel">Xóa</button>' : ''}<button class="btn primary" type="button" id="mtSave">Lưu</button>`;
+    $p('#mtBack').onclick = () => { cleanup(false); draw(); };
+    if ($p('#mtSwap')) $p('#mtSwap').onclick = () => { cleanup(false); drawMaterial(null, orig.id); };
+    if (orig) $p('#mtDel').onclick = () => {
+      if (!confirm(`Xóa “${orig.name}”?`)) return;
+      cleanup(false); (orig.photos || []).forEach(ph => DB.del('photos', ph));
+      // Xóa bản đang dùng thì bản cũ nó thay trở lại hiệu lực
+      if (orig.replaces) { const old = S.materials.find(x => x.id === orig.replaces); if (old && old.status === 'replaced') { old.status = 'chosen'; delete old.replacedBy; } }
+      S.materials = S.materials.filter(x => x.id !== orig.id); commit(); toast('Đã xóa'); draw();
+    };
+    $p('#mtSave').onclick = () => {
+      Object.assign(m, { area: $p('#mtArea').value.trim(), name: $p('#mtName').value.trim(), brand: $p('#mtBrand').value.trim(), spec: $p('#mtSpec').value.trim(), supplier: $p('#mtSup').value.trim(), price: num($p('#mtPrice').value), unit: $p('#mtUnit').value.trim(), status: $p('#mtSt').value, chosenDate: $p('#mtDate').value, chosenBy: $p('#mtBy').value.trim(), note: $p('#mtNote').value.trim() });
+      if (!m.name) { toast('Nhập tên / mã vật liệu'); return $p('#mtName').focus(); }
+      if (m.status === 'chosen' && !m.chosenDate) m.chosenDate = today();
+      (orig ? orig.photos || [] : []).filter(ph => !m.photos.includes(ph)).forEach(ph => DB.del('photos', ph));
+      cleanup(true);
+      if (orig) Object.assign(orig, m);
+      else {
+        S.materials.push(m);
+        if (base) { base.status = 'replaced'; base.replacedBy = m.id; }
+      }
+      commit(); toast('Đã lưu vật liệu'); draw();
+    };
+    if (!orig) $p('#mtName').focus();
+  };
+
   // ---- Phiếu phát sinh ----
   const drawChanges = () => {
     const cs = changeSummary(pid);
@@ -977,6 +1155,7 @@ function openProgress(pid) {
     if (tab === 'acc') return drawAccList();
     if (tab === 'chg') return drawChanges();
     if (tab === 'rep') return drawReport();
+    if (tab === 'mat') return drawMaterials();
     const list = tasksOf(pid); if (list.length && !replacing) drawPlan(list); else drawSetup();
   };
   // Đã thu / bỏ đã thu: ghi hoặc xóa khoản thu bên Chi phí
@@ -1008,6 +1187,7 @@ function openProgress(pid) {
   const tip = document.createElement('div');
   tip.className = 'gt-tip'; tip.hidden = true; el.appendChild(tip);
   el.addEventListener('mousemove', e => {
+    if (drag) return;
     const r = e.target.closest('[data-tip]');
     if (!r) { tip.hidden = true; return; }
     tip.textContent = r.dataset.tip; tip.hidden = false;
@@ -1016,10 +1196,50 @@ function openProgress(pid) {
     tip.style.top = (e.clientY + 16 + h > innerHeight ? e.clientY - h - 10 : e.clientY + 16) + 'px';
   });
   el.addEventListener('mouseleave', () => { tip.hidden = true; });
+  // ---- Kéo thanh kế hoạch trên biểu đồ: dời ngày (kéo thân) / đổi số ngày (kéo mép phải) ----
+  let drag = null, justDragged = false;
+  el.addEventListener('pointerdown', e => {
+    const bar = e.target.closest('.gt-plan.drag');
+    if (!bar || crew || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const t = S.tasks.find(x => x.id === bar.dataset.drag);
+    if (!t) return;
+    const ppd = +bar.closest('.gt-in').dataset.ppd || 6;
+    drag = { bar, t, ppd, mode: e.target.classList.contains('gt-rs') ? 'resize' : 'move', x0: e.clientX, left: bar.offsetLeft, width: bar.offsetWidth, dd: 0 };
+    bar.setPointerCapture(e.pointerId); bar.classList.add('on'); e.preventDefault();
+  });
+  el.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dd = Math.round((e.clientX - drag.x0) / drag.ppd);
+    drag.dd = drag.mode === 'resize' ? Math.max(1 - taskDays(drag.t), dd) : dd;
+    if (drag.mode === 'move') drag.bar.style.left = drag.left + drag.dd * drag.ppd + 'px';
+    else drag.bar.style.width = Math.max(drag.ppd, drag.width + drag.dd * drag.ppd) + 'px';
+    const st = drag.mode === 'move' ? addDays(drag.t.start, drag.dd) : drag.t.start, days = drag.mode === 'resize' ? taskDays(drag.t) + drag.dd : taskDays(drag.t);
+    tip.textContent = `${drag.t.name}\n${fdate(st)} – ${fdate(addDays(st, days - 1))} · ${days} ngày${drag.dd ? ` (${drag.dd > 0 ? '+' : ''}${drag.dd} ngày)` : ''}`;
+    tip.hidden = false; tip.style.left = Math.min(innerWidth - tip.offsetWidth - 8, e.clientX + 14) + 'px'; tip.style.top = Math.max(8, e.clientY - tip.offsetHeight - 14) + 'px';
+  });
+  const endDrag = () => {
+    if (!drag) return;
+    const { t, dd, mode } = drag;
+    drag.bar.classList.remove('on'); drag = null; tip.hidden = true;
+    if (!dd) return;
+    justDragged = true; setTimeout(() => { justDragged = false; }, 300);
+    const oldEnd = taskEnd(t);
+    if (mode === 'move') t.start = addDays(t.start, dd); else t.days = taskDays(t) + dd;
+    const delta = diffDays(taskEnd(t), oldEnd), later = tasksOf(pid).filter(x => x.order > t.order && !x.done && x.id !== t.id);
+    if (delta && later.length && confirm(`Mốc “${t.name}” ${delta > 0 ? 'kết thúc trễ thêm' : 'xong sớm'} ${Math.abs(delta)} ngày.\nDời ${later.length} mốc chưa xong phía sau theo?`)) later.forEach(x => { x.start = addDays(x.start, delta); });
+    commit(); draw();
+    toast(mode === 'move' ? `Đã dời “${t.name}” ${dd > 0 ? 'thêm' : 'sớm'} ${Math.abs(dd)} ngày` : `“${t.name}” giờ ${taskDays(t)} ngày`);
+  };
+  el.addEventListener('pointerup', endDrag);
+  el.addEventListener('pointercancel', () => { if (drag) { drag.bar.style.left = drag.left + 'px'; drag.bar.style.width = drag.width + 'px'; drag.bar.classList.remove('on'); drag = null; tip.hidden = true; } });
+  el.addEventListener('click', e => { if (justDragged) { e.stopPropagation(); e.preventDefault(); justDragged = false; } }, true);
   el.addEventListener('click', e => {
-    const x = e.target.closest('[data-pf],[data-gt],[data-done],[data-gdone],[data-edit],[data-view],[data-paid],[data-unpaid],[data-pdet],[data-tab],[data-acc],[data-chg],[data-chpaid],[data-chunpaid],[data-gotab]');
+    const x = e.target.closest('[data-pf],[data-gt],[data-done],[data-gdone],[data-edit],[data-view],[data-paid],[data-unpaid],[data-pdet],[data-tab],[data-acc],[data-chg],[data-chpaid],[data-chunpaid],[data-gotab],[data-mf],[data-mchoose],[data-mat]');
     if (!x) return;
     if (x.dataset.tab || x.dataset.gotab) { tab = x.dataset.tab || x.dataset.gotab; tip.hidden = true; draw(); $p('#pgBody').scrollTop = 0; return; }
+    if (x.dataset.mf) { matFilter = x.dataset.mf; return draw(); }
+    if (x.dataset.mchoose) return chooseMat(x.dataset.mchoose);
+    if (x.dataset.mat) return drawMaterial(x.dataset.mat);
     if (x.dataset.chpaid) return setChangePaid(x.dataset.chpaid, true);
     if (x.dataset.chunpaid) return setChangePaid(x.dataset.chunpaid, false);
     if (x.dataset.acc) return drawAcc(x.dataset.acc);

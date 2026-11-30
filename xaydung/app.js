@@ -71,7 +71,7 @@ const DB = {
 };
 
 const blank = () => ({
-  projects: [], quotes: [], logs: [], costs: [], docs: [], tasks: [], changes: [],
+  projects: [], quotes: [], logs: [], costs: [], docs: [], tasks: [], changes: [], materials: [],
   settings: { company: 'Công ty TNHH MTV Xây dựng Thương mại Hữu Nhân', phone: '0914 580 385', address: '364 Quang Trung, khóm 20, P. Tân Thành, Cà Mau', tax: '2001297621' },
   ui: { tab: 'projects', pid: '', ctype: '', dtype: '' },
 });
@@ -151,6 +151,7 @@ const blobToDataURL = b => new Promise((res, rej) => { const r = new FileReader(
 
 // ---------- Danh mục ----------
 const TABS = [
+  ['today', 'Hôm nay', '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'],
   ['projects', 'Dự án', '<path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6"/>'],
   ['quotes', 'Báo giá', '<path d="M7 3h8l4 4v14H7zM15 3v4h4M10 12h6M10 16h6"/>'],
   ['logs', 'Nhật ký', '<path d="M5 4h14v17H5zM9 2v4M15 2v4M8 11h8M8 15h5"/>'],
@@ -260,7 +261,7 @@ const badge = ([t, c]) => `<span class="badge ${c}">${t}</span>`;
 
 // ---------- Khung giao diện ----------
 // Đội thợ: chỉ thấy Dự án (tiến độ), Nhật ký và Cài đặt; không thấy tiền
-const CREW_TABS = ['projects', 'logs', 'settings'];
+const CREW_TABS = ['today', 'projects', 'logs', 'settings'];
 const isCrew = () => !!(window.Sync && Sync.role && ['crew', 'supervisor'].includes(Sync.role()));
 const isSup = () => !!(window.Sync && Sync.role && Sync.role() === 'supervisor');
 const ROLE_NAME = { owner: 'Chủ thầu', supervisor: 'Giám sát', crew: 'Cai thợ / đội thợ' };
@@ -428,13 +429,13 @@ function render() {
   if (!tabs.some(t => t[0] === S.ui.tab)) S.ui.tab = 'projects';
   const tab = S.ui.tab;
   $('#nav').innerHTML = `<div class="brand"><img src="icon.svg" alt=""><span><b>HỮU NHÂN</b><small>${crew ? (isSup() ? 'Tài khoản giám sát' : 'Tài khoản cai thợ') : 'Quản lý công trình'}</small></span></div>` + tabs.map(([k, t, ic]) =>
-    `<button data-act="tab" data-id="${k}" class="${k === tab ? 'on' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ic}</svg>${t}</button>`).join('');
+    `<button data-act="tab" data-id="${k}" class="${k === tab ? 'on' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ic}</svg>${t}${k === 'today' && window.todayCount ? (n => (n ? `<i class="nav-n">${n > 99 ? '99+' : n}</i>` : ''))(todayCount()) : ''}</button>`).join('');
   $('#title').textContent = TABS.find(t => t[0] === tab)[1];
   const pf = $('#pfilter');
-  pf.hidden = tab === 'projects' || tab === 'settings' || !S.projects.length;
+  pf.hidden = tab === 'projects' || tab === 'settings' || tab === 'today' || !S.projects.length;
   const popt = p => `<option value="${p.id}" ${p.id === S.ui.pid ? 'selected' : ''}>${esc(p.name)}</option>`, pArch = S.projects.filter(isArchived);
   pf.innerHTML = `<option value="">Tất cả dự án</option>` + (pArch.length ? `<optgroup label="Đang thực hiện">${S.projects.filter(p => !isArchived(p)).map(popt).join('')}</optgroup><optgroup label="🗄 Lưu trữ">${pArch.map(popt).join('')}</optgroup>` : S.projects.map(popt).join(''));
-  $('#fab').hidden = tab === 'settings' || (crew && tab === 'projects');
+  $('#fab').hidden = tab === 'settings' || tab === 'today' || (crew && tab === 'projects');
   const main = $('#main');
   main.innerHTML = VIEWS[tab]();
   hydratePhotos(main);
@@ -467,7 +468,7 @@ const VIEWS = {
     const ids = new Set(list.map(p => p.id)), inList = c => ids.has(c.projectId);
     const active = list.filter(p => p.status === 'active').length;
     const thu = sum(S.costs.filter(c => c.type === 'thu' && inList(c)), c => c.amount), chi = sum(S.costs.filter(c => c.type === 'chi' && inList(c)), c => c.amount);
-    const seg = `<div class="pseg" role="tablist"><button type="button" role="tab" class="${arch ? '' : 'on'}" aria-selected="${!arch}" data-act="pArch" data-id="">🏗 Đang thực hiện <span class="badge">${nOpen}</span></button><button type="button" role="tab" class="${arch ? 'on' : ''}" aria-selected="${arch}" data-act="pArch" data-id="1">🗄 Lưu trữ <span class="badge">${nArch}</span></button></div>`
+    const seg = `<div class="row between wrap" style="gap:8px;align-items:flex-start"><div class="pseg" role="tablist"><button type="button" role="tab" class="${arch ? '' : 'on'}" aria-selected="${!arch}" data-act="pArch" data-id="">🏗 Đang thực hiện <span class="badge">${nOpen}</span></button><button type="button" role="tab" class="${arch ? 'on' : ''}" aria-selected="${arch}" data-act="pArch" data-id="1">🗄 Lưu trữ <span class="badge">${nArch}</span></button></div>${!arch && S.tasks.length ? '<button class="btn sm" type="button" data-act="allGantt">📊 Tiến độ tất cả công trình</button>' : ''}</div>`
       + (arch && nArch ? `<div class="chips">${[['all', 'Tất cả'], ['done', `✓ Hoàn thành (${S.projects.filter(p => p.status === 'done').length})`], ['paused', `⏸ Tạm dừng (${S.projects.filter(p => p.status === 'paused').length})`]].map(([k, v]) => `<button class="chip ${af === k ? 'on' : ''}" type="button" data-act="pArchF" data-id="${k}">${v}</button>`).join('')}</div>` : '');
     if (!list.length) return seg + (arch
       ? empty('🗄', 'Chưa có dự án lưu trữ', 'Dự án chuyển sang trạng thái Tạm dừng hoặc Hoàn thành sẽ tự vào đây. Bấm "🗄 Lưu trữ" trên thẻ dự án để chuyển nhanh.')
@@ -732,7 +733,8 @@ function formProject(id) {
       S.docs.filter(d => d.projectId === id).forEach(d => (d.files || []).forEach(f => DB.del('files', f.id)));
       S.tasks.filter(t => t.projectId === id).forEach(t => (t.photos || []).forEach(ph => DB.del('photos', ph)));
       S.changes.filter(c => c.projectId === id).forEach(c => (c.photos || []).forEach(ph => DB.del('photos', ph)));
-      for (const k of ['quotes', 'logs', 'costs', 'docs', 'tasks', 'changes']) S[k] = S[k].filter(x => x.projectId !== id);
+      S.materials.filter(c => c.projectId === id).forEach(c => (c.photos || []).forEach(ph => DB.del('photos', ph)));
+      for (const k of ['quotes', 'logs', 'costs', 'docs', 'tasks', 'changes', 'materials']) S[k] = S[k].filter(x => x.projectId !== id);
       S.projects = S.projects.filter(x => x.id !== id);
       if (S.ui.pid === id) S.ui.pid = '';
     }),
@@ -1036,21 +1038,21 @@ function download(name, blob) {
 }
 async function backup() {
   const photos = {};
-  for (const x of [...S.logs, ...S.projects, ...S.tasks, ...S.changes]) for (const id of x.photos || []) photos[id] = await getPhoto(id);
+  for (const x of [...S.logs, ...S.projects, ...S.tasks, ...S.changes, ...S.materials]) for (const id of x.photos || []) photos[id] = await getPhoto(id);
   const files = {};
   for (const d of S.docs) for (const f of d.files || []) { const b = await DB.get('files', f.id); if (b) files[f.id] = await blobToDataURL(b); }
   download(`sao-luu-xay-dung-${today()}.json`, new Blob([JSON.stringify({ app: 'qlxd', v: 2, state: S, photos, files })], { type: 'application/json' }));
 }
 // Gói dự án: chỉ THÊM các mục chưa có (theo mã), không xóa hay ghi đè dữ liệu hiện có
 async function importPackage(d) {
-  const kinds = ['projects', 'quotes', 'logs', 'costs', 'docs', 'tasks', 'changes'];
+  const kinds = ['projects', 'quotes', 'logs', 'costs', 'docs', 'tasks', 'changes', 'materials'];
   const add = {};
   for (const k of kinds) add[k] = (Array.isArray(d[k]) ? d[k] : []).filter(r => r && typeof r.id === 'string' && !S[k].some(x => x.id === r.id));
   const total = kinds.reduce((t, k) => t + add[k].length, 0);
   if (!total) return toast('Các mục trong file này đã có sẵn, không có gì để thêm');
   const names = add.projects.map(p => p.name).filter(Boolean).join(', ');
   if (!confirm(`Thêm ${total} mục${names ? ` (dự án: ${names})` : ''} vào dữ liệu hiện có? Không xóa hay ghi đè mục nào.`)) return;
-  const ph = new Set([...add.logs, ...add.projects, ...add.tasks, ...add.changes].flatMap(l => l.photos || [])), fl = new Set(add.docs.flatMap(x => (x.files || []).map(f => f.id)));
+  const ph = new Set([...add.logs, ...add.projects, ...add.tasks, ...add.changes, ...add.materials].flatMap(l => l.photos || [])), fl = new Set(add.docs.flatMap(x => (x.files || []).map(f => f.id)));
   for (const [id, src] of Object.entries(d.photos || {})) if (ph.has(id) && typeof src === 'string' && src.startsWith('data:image/')) await DB.set('photos', id, src);
   for (const [id, src] of Object.entries(d.files || {})) if (fl.has(id) && typeof src === 'string' && src.startsWith('data:')) await DB.set('files', id, await (await fetch(src)).blob());
   for (const k of kinds) S[k].push(...add[k]);
@@ -1114,6 +1116,9 @@ function sampleData() {
           items: [{ name: 'Đắp cát nền, đầm chặt', unit: 'm³', qty: '18', price: 320000 }, { name: 'Xây tường móng gạch thẻ nâng cốt', unit: 'm³', qty: '3,5', price: 1850000 }] },
         { id: uid(), projectId: p1, no: 'PS-02', date: d(1), sign: 'add', title: 'Thêm ban công lầu 3 phía sau', reason: 'Thay đổi thiết kế', status: 'sent', days: 3, note: 'Chờ chủ nhà xác nhận qua Zalo', photos: [],
           items: [{ name: 'Bê tông, cốt thép sàn ban công', unit: 'm²', qty: '6,5', price: 2400000 }, { name: 'Lan can sắt sơn tĩnh điện', unit: 'md', qty: '4,2', price: 1150000 }] });
+      S.materials.push(
+        { id: uid(), projectId: p1, area: 'Gạch lát nền tầng trệt, lầu 1', name: 'Viglacera ECO-6012 60×60', brand: 'Viglacera', spec: 'Xám nhạt, men mờ', supplier: 'VLXD Phú Mỹ', unit: 'm²', price: 245000, photos: [], status: 'chosen', chosenDate: d(12), chosenBy: 'Anh Minh (chủ nhà)', note: '' },
+        { id: uid(), projectId: p1, area: 'Sơn nội thất', name: 'Dulux EasyClean – mã 30YY 72/063', brand: 'Dulux', spec: 'Kem sáng, mờ', supplier: '', unit: 'lít', price: 0, photos: [], status: 'waiting', chosenDate: '', chosenBy: '', note: 'Gửi 3 mẫu màu qua Zalo ngày ' + fdate(d(2)) });
     }
   }
   save(); render(); toast('Đã thêm dữ liệu mẫu');
@@ -1124,6 +1129,7 @@ const ACT = {
   tab: d => { if (isCrew() && !CREW_TABS.includes(d.id)) return; S.ui.tab = d.id; save(); render(); window.scrollTo(0, 0); },
   go: d => { if (isCrew() && !CREW_TABS.includes(d.tab)) return; S.ui.pid = d.id; S.ui.tab = d.tab; save(); render(); window.scrollTo(0, 0); },
   add: () => ({ projects: formProject, quotes: formQuote, logs: formLog, costs: formCost, docs: formDoc }[S.ui.tab] || formProject)(),
+  allGantt: () => openAllChart(),
   pArch: d => { S.ui.parch = !!d.id; save(); render(); window.scrollTo(0, 0); },
   pArchF: d => { S.ui.pafilter = d.id; save(); render(); },
   archive: d => {
@@ -1207,6 +1213,13 @@ window.addEventListener('afterprint', () => { $('#print').innerHTML = ''; });
     if (st) S = { ...blank(), ...st, settings: { ...blank().settings, ...st.settings }, ui: { ...blank().ui, ...st.ui } };
   } catch (e) { /* bắt đầu với dữ liệu trống */ }
   if (S.ui.pid && !proj(S.ui.pid)) S.ui.pid = '';
+  // Mở lại app sau hơn 30 phút: có công trình thì vào thẳng màn Hôm nay (mở lại ngay thì giữ trang đang làm)
+  let last = 0;
+  try { last = +localStorage.getItem('qlxd-active') || 0; } catch (e) { /* bỏ qua */ }
+  if (S.projects.length && VIEWS.today && Date.now() - last > 30 * 60000) S.ui.tab = 'today';
+  const mark = () => { try { localStorage.setItem('qlxd-active', String(Date.now())); } catch (e) { /* bỏ qua */ } };
+  mark(); setInterval(() => { if (document.visibilityState === 'visible') mark(); }, 60000);
+  document.addEventListener('visibilitychange', mark);
   render();
   if (window.Sync) { Sync.init(); Gate.start(); }
   navigator.storage?.persist?.().catch(() => {});
