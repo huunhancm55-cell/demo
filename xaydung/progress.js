@@ -639,8 +639,8 @@ function openProgress(pid) {
     $p('#pgBody').oninput = e => {
       if (e.target.id === 'pgPaste') {
         const parsed = parsePlanText(e.target.value);
-        // Danh sách đã có ngày (bảng tiến độ hợp đồng) thường có sẵn mốc chuẩn bị / bàn giao
-        if (parsed.some(r => r.start)) { $p('#pgPrep').checked = false; $p('#pgHand').checked = false; }
+        // Danh sách đã có ngày (bảng tiến độ hợp đồng) thường có sẵn mốc chuẩn bị / bàn giao, và ngày trong hợp đồng đã tính sẵn nghỉ Tết → giữ đúng ngày, không trừ thêm
+        if (parsed.some(r => r.start)) { $p('#pgPrep').checked = false; $p('#pgHand').checked = false; if ($p('#pgTet')) $p('#pgTet').checked = false; }
         rows = bookends(parsed); return drawRows();
       }
       const i = e.target.dataset.ri;
