@@ -39,6 +39,19 @@ Cập nhật lần cuối: 01/12/2026 (lượt 2).
 - 3 công trình trong app không do công ty thiết kế → **anh sẽ tạo 1 công trình mẫu đã thiết kế** để dựng tour thật (thay cho Nhà anh Bắc – Chị Tuyền).
 - Yêu cầu mới: **danh sách công trình mẫu** công ty đã thiết kế để khách tham khảo.
 
+## Công trình mẫu (làm 01/12, lượt 2) — cờ `enablePortfolio`, mặc định TẮT
+- App: Cài đặt → Tính năng thử nghiệm → bật "Công trình mẫu" → thẻ **🏠 Công trình mẫu → Quản lý**:
+  - chọn dự án có sẵn hoặc tạo công trình mới (xếp vào Lưu trữ);
+  - nhập tên hiển thị, phong cách, quy mô, đất, diện tích sàn, khu vực, năm, mô tả, link tham quan 3D;
+  - chọn ảnh (ảnh phối cảnh lưu 2048 px, chất lượng cao hơn ảnh nhật ký), ★ đặt ảnh bìa, sắp thứ tự ↑↓;
+  - Tạo / Cập nhật / Thu hồi link.
+- Trang khách `xaydung/mau.html` (+`mau.js`): danh sách, lọc phong cách, chi tiết ảnh lớn vuốt ngang, thông số, nút Tham quan 3D, hotline; link thẳng tới 1 công trình (`&i=`). `noindex`.
+- Link tiến độ của chủ nhà (`xem.html`) có nút "Xem các công trình mẫu" khi cờ bật và đã tạo link.
+- Dữ liệu link là bản chụp ĐÃ LỌC trong kho `share` (cùng cơ chế link tiến độ hiện có): **không** tên / SĐT chủ nhà, địa chỉ, ngân sách, chi phí, mã dự án (kiểm thử t34 quét tự động). Thu hồi → xóa tệp, lần tạo sau dùng mã mới.
+- Không cần SQL / migration. Điểm tích hợp: `app.js` (2 dòng chèn thẻ), `index.html` (2 script), `share.js` (1 trường `mau` khi cờ bật), `xem.js` / `xem.html` (1 thẻ), `sw.js`.
+- Kiểm thử t34: 23/23. Xem trước giao diện khách (ảnh minh họa): https://claude.ai/artifact/RyH9Y6RJQmVaApB5rxWYGN
+- Chủ hệ thống sẽ tạo 1 công trình mẫu đã thiết kế → dùng để dựng tour thật.
+
 ## Chờ chủ hệ thống
 1. Xem bản trình diễn trên iPhone / Android / mở từ Zalo. Đánh giá cảm giác chuyển cảnh (tốc độ, độ mượt, góc máy) so với video tham khảo.
 2. Sao lưu dữ liệu thật (BACKUP.md bước 1–5) rồi báo "đã sao lưu".

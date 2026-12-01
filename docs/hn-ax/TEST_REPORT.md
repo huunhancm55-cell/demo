@@ -55,3 +55,14 @@ Môi trường: development. Máy chủ tĩnh cục bộ + Supabase giả lập 
 - iPhone Safari, Android Chrome, trình duyệt trong Zalo thật: chờ chủ hệ thống mở trang xem trước.
 - Rollback cấp 1 (cờ): chưa có cờ (GĐ 02). Cấp 3 trên Supabase staging: chưa có staging.
 - Bảo mật link khách v2: GĐ 03.
+
+## 5. Lượt 2 (01/12/2026) — sửa phát video iPhone + Công trình mẫu
+
+| Bộ | Kết quả |
+|---|---|
+| Hồi quy t…t31 (trừ t22, lỗi có sẵn của kịch bản) | ✅ 31/31 bộ đạt, chạy với máy chủ giả lập sạch từng bộ |
+| t32 Cinematic Tour | ✅ 29/29 |
+| t33 **giả lập iPhone** (video không tải trước; chặn tự phát) | Trước khi sửa: ❌ chờ 12,6 s rồi rơi về ảnh mờ dần — đúng lỗi chủ hệ thống gặp. Sau khi sửa: ✅ 2/2, video phát thật (5,2 s, 7,4 s) |
+| t34 Công trình mẫu | ✅ 23/23: cờ mặc định tắt; tắt khẩn cấp; thêm mẫu, ảnh, ảnh bìa, thứ tự; tạo link; **quét dữ liệu link không có tên chủ nhà / địa chỉ / ngân sách / mã dự án**; khách xem trên iPhone: lọc, chi tiết, link thẳng; nút từ link tiến độ; thu hồi |
+
+Trình xem artifact (giả lập viewer của claude.ai): trang tham quan tải và phát video T01 bình thường, không lỗi console.

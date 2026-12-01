@@ -97,6 +97,8 @@ function shareSnapshot(pid) {
     materials: (S.materials || []).filter(m => m.projectId === pid && (m.status === 'chosen' || m.status === 'waiting')).map(m => ({ area: m.area || '', name: m.name, brand: m.brand || '', spec: m.spec || '', st: m.status, date: m.chosenDate || '', ph: ph((m.photos || []).slice(0, 1)) })),
     changes: (S.changes || []).filter(c => c.projectId === pid && c.status !== 'draft').map(c => ({ no: c.no, title: c.title || '', status: (CH_STATUS[c.status] || CH_STATUS.draft)[0], days: +c.days || 0, date: c.date })),
     photos,
+    // Link danh sách công trình mẫu (chỉ khi bật tính năng thử nghiệm và đã tạo link)
+    ...(typeof portfolioOn === 'function' && portfolioOn() && S.settings.portfolio && S.settings.portfolio.on ? { mau: S.settings.portfolio.token } : {}),
   };
 }
 // Ảnh gửi lên link: thu nhỏ còn cạnh dài 1280px

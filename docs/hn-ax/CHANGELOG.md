@@ -1,5 +1,16 @@
 # CHANGELOG — HN Architectural Experience
 
+## [GĐ 01b] 01/12/2026 (lượt 2) — nhánh `feature/hn-architectural-experience`
+### Sửa
+- `tour-player.js`: iPhone không thấy chuyển cảnh (Safari bỏ qua preload → chờ 12 s rồi rơi về ảnh mờ dần). Nay tải trọn đoạn video vào bộ nhớ, phát ngay khi tải xong, nút "Chạm để xem chuyển cảnh" khi bị chặn tự phát; mở khóa video ở lần chạm đầu.
+### Thêm
+- `hnax-flags.js`: cờ tính năng (mặc định tắt) + tắt khẩn cấp, thẻ "Tính năng thử nghiệm" trong Cài đặt (chỉ chủ thầu).
+- `portfolio.js`, `mau.html`, `mau.js`: Công trình mẫu cho khách tham khảo (cờ `enablePortfolio`).
+- Điểm tích hợp nhỏ: `app.js` (chèn 2 thẻ Cài đặt), `index.html`, `share.js` (trường `mau`), `xem.js` / `xem.html` (nút xem công trình mẫu), `style.css`, `sw.js` (CACHE mới + 2 tệp).
+- Kiểm thử: `ios-playback.test.js` (giả lập iPhone), t34 công trình mẫu.
+### Rollback
+- Cấp 1: tắt cờ / tắt khẩn cấp. Cấp 2: không merge nhánh, hoặc revert commit.
+
 ## [GĐ 00 + 01] 01/12/2026 — nhánh `feature/hn-architectural-experience`
 
 ### Thêm
