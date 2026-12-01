@@ -600,7 +600,7 @@ function openProgress(pid) {
               <button class="pg-ck" type="button" data-done="${t.id}" aria-label="${t.done ? 'Bỏ đánh dấu xong' : 'Đánh dấu xong'}">${t.done ? '✓' : ''}</button>
               <div class="grow tap" data-edit="${t.id}" style="min-width:0"><div class="pg-nm">${esc(t.name)} ${t.ps ? '<span class="badge ps">Phát sinh</span> ' : ''}${ACC_BADGE(t)}</div>
                 <div class="small muted">${ddmm(t.start)}–${ddmm(taskEnd(t))} · ${taskDays(t)} ngày${(t.photos || []).length ? ` · 📷 ${t.photos.length}` : ''}${t.note ? ' · 📝' : ''}${t.done && t.doneBy ? ` · 👷 ${esc(t.doneBy)}` : ''}</div></div>
-              ${STATE_BADGE(t, td)}</div>`).join('') + (undone > 1 ? `<div class="pg-gf"><button class="linkbtn" type="button" data-gdone="${esc(g.name)}">✓ Xong cả nhóm (${undone} mốc)</button></div>` : '') : ''}
+              ${STATE_BADGE(t, td)}${crew ? '' : `<button class="pg-ins" type="button" data-ins="${t.id}" aria-label="Chèn việc sau ${esc(t.name)}" title="Chèn việc mới sau mốc này">＋</button>`}</div>`).join('') + (undone > 1 ? `<div class="pg-gf"><button class="linkbtn" type="button" data-gdone="${esc(g.name)}">✓ Xong cả nhóm (${undone} mốc)</button></div>` : '') : ''}
         </div>`;
       }).join('') || '<p class="muted small">Không có mốc nào.</p>'}`;
     if (S.ui.pgView === 'chart') $p('#pgChart').innerHTML = chartHTML(pid, list, show, $p('#pgBody').clientWidth - 28, !crew);
@@ -1086,18 +1086,24 @@ function openProgress(pid) {
   };
 
   // ---- Sửa / thêm mốc ----
-  const drawEdit = id => {
+  const drawEdit = (id, afterId) => {
     const orig = id ? S.tasks.find(t => t.id === id) : null;
     const list = tasksOf(pid), lastGroup = list.length ? list[list.length - 1].group : 'Khác';
-    const t = orig ? JSON.parse(JSON.stringify(orig)) : { id: uid(), projectId: pid, group: lastGroup, name: '', start: today(), days: 1, done: false, doneDate: '', photos: [], note: '' };
+    // Chèn vào giữa: việc mới đứng ngay sau mốc afterId, mặc định làm nối tiếp mốc đó
+    const after = !orig && afterId ? list.find(x => x.id === afterId) : null;
+    const t = orig ? JSON.parse(JSON.stringify(orig)) : { id: uid(), projectId: pid, group: after ? after.group : lastGroup, name: '', start: after ? addDays(taskEnd(after), 1) : today(), days: after ? 2 : 1, done: false, doneDate: '', photos: [], note: '' };
+    const later = after ? list.filter(x => x.order > after.order && !x.done) : [];
     const added = [];
     const groups = [...new Set(list.map(x => x.group))];
-    $p('#pgBody').innerHTML = `<div class="fields">
+    $p('#pgBody').innerHTML = `${after ? `<div class="card mb ins-card"><div class="small muted">Chèn việc mới ngay sau</div><b>${esc(after.name)}</b><div class="small muted">${esc(after.group)} · ${ddmm(after.start)}–${ddmm(taskEnd(after))}</div>
+        <div class="ins-mode mt"><label class="chk"><input type="radio" name="insMode" value="seq" checked> Làm <b>sau</b> mốc này (nối tiếp)</label><label class="chk"><input type="radio" name="insMode" value="par"> Làm <b>song song</b> (cùng lúc)</label></div></div>` : ''}
+      <div class="fields">
         <div class="full"><label for="pgN">Tên mốc / công việc</label><input id="pgN" value="${esc(t.name)}" placeholder="VD: Đổ bê tông sàn lầu 1"></div>
         <div class="full"><label for="pgG">Giai đoạn</label><input id="pgG" list="pgGL" value="${esc(t.group)}"><datalist id="pgGL">${groups.map(g => `<option value="${esc(g)}">`).join('')}</datalist></div>
         <div><label for="pgS">Ngày bắt đầu</label><input type="date" id="pgS" value="${esc(t.start)}"></div>
         <div><label for="pgD">Số ngày</label><input id="pgD" inputmode="numeric" value="${taskDays(t)}"></div>
         ${orig ? `<div class="full"><label class="chk"><input type="checkbox" id="pgShiftNext" checked> Đổi ngày thì dời các mốc chưa xong phía sau theo</label></div>` : ''}
+        ${after && later.length ? `<div class="full"><label class="chk"><input type="checkbox" id="pgInsShift" checked> Dời các mốc chưa xong phía sau theo việc mới</label><div class="small ins-prev" id="pgInsPrev"></div></div>` : ''}
         <div><label class="chk" style="margin-top:8px"><input type="checkbox" id="pgDone"${t.done ? ' checked' : ''}> Đã xong</label></div>
         <div><label for="pgDD">Ngày xong</label><input type="date" id="pgDD" value="${esc(t.doneDate || '')}"></div>
         ${crew ? '' : `<div class="full"><label class="chk"><input type="checkbox" id="pgPs"${t.ps ? ' checked' : ''}> Công tác phát sinh (ngoài hợp đồng)</label>
@@ -1116,14 +1122,40 @@ function openProgress(pid) {
     $p('#pgAddPh').onclick = async () => { const ids = await pickPhotos(true); added.push(...ids); t.photos.push(...ids); drawPh(); };
     if ($p('#pgPs')) $p('#pgPs').onchange = e => { $p('#pgPsLink').hidden = !e.target.checked; };
     $p('#pgDone').onchange = e => { if (e.target.checked && !$p('#pgDD').value) $p('#pgDD').value = today(); };
+    // Số ngày phải dời các mốc phía sau khi chèn: phần việc mới kéo dài quá ngày kết thúc của mốc đứng trước
+    const insDelta = () => {
+      if (!after) return 0;
+      const st = $p('#pgS').value || t.start, d = Math.max(1, Math.round(dec($p('#pgD').value) || 1)), end = addDays(st, d - 1);
+      return Math.max(0, diffDays(end, taskEnd(after)));
+    };
+    const insPrev = () => {
+      if (!$p('#pgInsPrev')) return;
+      const dl = insDelta(), fin = later.reduce((m, x) => (taskEnd(x) > m ? taskEnd(x) : m), '');
+      $p('#pgInsPrev').innerHTML = dl && $p('#pgInsShift').checked ? `→ Dời <b>${later.length} mốc</b> phía sau thêm <b>${dl} ngày</b> · dự kiến xong: ${fdate(fin)} → <b>${fdate(addDays(fin, dl))}</b>` : dl ? `<span class="warn">Không dời: các mốc phía sau có thể bị chồng lịch.</span>` : 'Việc mới nằm gọn trong thời gian mốc trước — không cần dời mốc nào.';
+    };
+    if (after) {
+      $p('#pgBody').onchange = e => {
+        if (e.target.name === 'insMode') { $p('#pgS').value = e.target.value === 'par' ? after.start : addDays(taskEnd(after), 1); }
+        insPrev();
+      };
+      $p('#pgBody').oninput = e => { if (e.target.id === 'pgD' || e.target.id === 'pgS') insPrev(); };
+      insPrev();
+    }
     const back = () => { added.filter(ph => !t.photos.includes(ph) || !saved).forEach(ph => DB.del('photos', ph)); draw(); };
     let saved = false;
+    if (orig && !crew) $p('#pgBody').insertAdjacentHTML('beforeend', `<button type="button" class="btn ins-btn mt" data-ins="${orig.id}">➕ Chèn việc mới sau mốc này</button>`);
     $p('#pgFoot').innerHTML = `<button class="btn" type="button" id="pgBack">← Tiến độ</button>${orig && !crew ? '<button class="btn danger" type="button" id="pgDel">Xóa</button>' : ''}<button class="btn primary" type="button" id="pgSave">Lưu mốc</button>`;
     $p('#pgBack').onclick = back;
     if (orig && !crew) $p('#pgDel').onclick = () => {
       if (!confirm('Xóa mốc này?')) return;
+      // Bỏ một việc nối tiếp: hỏi kéo các mốc chưa xong phía sau sớm lại
+      const prevT = tasksOf(pid).filter(x => x.order < orig.order).pop(), behind = tasksOf(pid).filter(x => x.order > orig.order && !x.done);
+      const gap = orig.done ? 0 : Math.max(0, diffDays(taskEnd(orig), prevT ? taskEnd(prevT) : addDays(orig.start, -1)));
+      const pull = gap && behind.length && confirm(`Kéo ${behind.length} mốc chưa xong phía sau sớm lại ${gap} ngày?`);
       (orig.photos || []).forEach(ph => DB.del('photos', ph));
-      S.tasks = S.tasks.filter(x => x.id !== orig.id); renumber(); commit(); toast('Đã xóa mốc'); draw();
+      S.tasks = S.tasks.filter(x => x.id !== orig.id);
+      if (pull) behind.forEach(x => { x.start = addDays(x.start, -gap); });
+      renumber(); commit(); toast(pull ? `Đã xóa mốc, kéo ${behind.length} mốc sớm lại ${gap} ngày` : 'Đã xóa mốc'); draw();
     };
     $p('#pgSave').onclick = () => {
       const name = $p('#pgN').value.trim(), days = Math.max(1, Math.round(dec($p('#pgD').value) || 1)), start = $p('#pgS').value || today();
@@ -1140,6 +1172,13 @@ function openProgress(pid) {
         if (delta && $p('#pgShiftNext')?.checked) tasksOf(pid).filter(x => x.order > orig.order && !x.done).forEach(x => { x.start = addDays(x.start, delta); });
         Object.assign(orig, t);
         if (!t.ps) delete orig.ps;
+      } else if (after) {
+        // Chèn ngay sau mốc đã chọn; dời các mốc chưa xong phía sau để biểu đồ tự khớp
+        const dl = insDelta(), shift = dl && $p('#pgInsShift') && $p('#pgInsShift').checked;
+        t.order = after.order + 0.5;
+        if (shift) later.forEach(x => { x.start = addDays(x.start, dl); });
+        S.tasks.push(t); renumber();
+        saved = true; commit(); toast(shift ? `Đã chèn “${name}”, dời ${later.length} mốc thêm ${dl} ngày` : `Đã chèn “${name}”`); return draw();
       } else {
         // Thêm vào cuối giai đoạn đã chọn (hoặc cuối danh sách nếu là giai đoạn mới)
         const inGroup = tasksOf(pid).filter(x => x.group === t.group);
@@ -1236,9 +1275,10 @@ function openProgress(pid) {
   el.addEventListener('pointercancel', () => { if (drag) { drag.bar.style.left = drag.left + 'px'; drag.bar.style.width = drag.width + 'px'; drag.bar.classList.remove('on'); drag = null; tip.hidden = true; } });
   el.addEventListener('click', e => { if (justDragged) { e.stopPropagation(); e.preventDefault(); justDragged = false; } }, true);
   el.addEventListener('click', e => {
-    const x = e.target.closest('[data-pf],[data-gt],[data-done],[data-gdone],[data-edit],[data-view],[data-paid],[data-unpaid],[data-pdet],[data-tab],[data-acc],[data-chg],[data-chpaid],[data-chunpaid],[data-gotab],[data-mf],[data-mchoose],[data-mat]');
+    const x = e.target.closest('[data-pf],[data-gt],[data-done],[data-gdone],[data-edit],[data-view],[data-paid],[data-unpaid],[data-pdet],[data-ins],[data-tab],[data-acc],[data-chg],[data-chpaid],[data-chunpaid],[data-gotab],[data-mf],[data-mchoose],[data-mat]');
     if (!x) return;
     if (x.dataset.tab || x.dataset.gotab) { tab = x.dataset.tab || x.dataset.gotab; tip.hidden = true; draw(); $p('#pgBody').scrollTop = 0; return; }
+    if (x.dataset.ins) { tip.hidden = true; return drawEdit(null, x.dataset.ins); }
     if (x.dataset.mf) { matFilter = x.dataset.mf; return draw(); }
     if (x.dataset.mchoose) return chooseMat(x.dataset.mchoose);
     if (x.dataset.mat) return drawMaterial(x.dataset.mat);
