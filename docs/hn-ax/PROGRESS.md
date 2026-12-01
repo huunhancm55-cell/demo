@@ -52,6 +52,12 @@ Cập nhật lần cuối: 01/12/2026 (lượt 2).
 - Kiểm thử t34: 23/23. Xem trước giao diện khách (ảnh minh họa): https://claude.ai/artifact/RyH9Y6RJQmVaApB5rxWYGN
 - Chủ hệ thống sẽ tạo 1 công trình mẫu đã thiết kế → dùng để dựng tour thật.
 
+## Công trình mẫu thật (01/12, lượt 3)
+- Chủ hệ thống gửi: hồ sơ kiến trúc PDF 33 tờ (nhà 1 tầng 22 × 14 m, biệt thự vườn, mái ngói, sảnh vòm, hiên sau ba vòm) + thư mục Google Drive: 17 ảnh render **ngoại thất** + 1 video Reels 9:16. File SketchUp 260 MB chưa gửi được.
+- **Không lưu hồ sơ / ảnh thật vào repo công khai.** Kịch bản camera D5 (12 điểm nhìn, 12 đoạn chuyển cảnh, tọa độ theo hệ trục bản vẽ) giao trực tiếp cho chủ hệ thống, không commit.
+- Chặn: ảnh Drive ở chế độ riêng tư + mạng phiên làm việc không tới drive.google.com → chờ anh đính kèm ảnh vào hội thoại.
+- Thiếu: ảnh nội thất, clip camera D5, ảnh đêm.
+
 ## Chờ chủ hệ thống
 1. Xem bản trình diễn trên iPhone / Android / mở từ Zalo. Đánh giá cảm giác chuyển cảnh (tốc độ, độ mượt, góc máy) so với video tham khảo.
 2. Sao lưu dữ liệu thật (BACKUP.md bước 1–5) rồi báo "đã sao lưu".
