@@ -47,6 +47,7 @@
           <button type="button" class="hnt-btn" data-a="motion" title="Bật / tắt chuyển động camera">🎥</button>
         </nav>
         <button type="button" class="hnt-skip" data-a="skip" hidden>Bỏ qua ›</button>
+        <button type="button" class="hnt-tap" hidden>▶ Chạm để xem chuyển cảnh</button>
         <div class="hnt-menu" hidden></div>
         <div class="hnt-card" hidden></div>
         <div class="hnt-toast" hidden></div>`;
@@ -54,6 +55,9 @@
       this.stage = $('.hnt-stage'); this.stills = [...this.el.querySelectorAll('.hnt-still')]; this.top = 0;
       this.hs = $('.hnt-hs'); this.loadEl = $('.hnt-load');
       this.el.addEventListener('click', e => this.onClick(e));
+      // Lần chạm đầu tiên: "mở khóa" các video đã tải để iPhone cho phép phát về sau
+      const unlock = () => { for (const v of this.pool.values()) if (v.paused && v !== this.showing && v.getAttribute('src')) v.play().then(() => { if (v !== this.showing && v !== this._starting) { v.pause(); try { v.currentTime = 0; } catch (_) {} } }).catch(() => {}); };
+      this.el.addEventListener('pointerdown', unlock, { once: true });
       root.addEventListener('keydown', this._key = e => { if (e.key === 'Escape') this.closePanels(); if (e.key === ' ' && this.busy) { e.preventDefault(); this.skip(); } });
       const relayout = () => this.layoutHotspots();
       if (root.ResizeObserver) { this._ro = new ResizeObserver(relayout); this._ro.observe(this.el); }
@@ -124,24 +128,41 @@
       v = document.createElement('video');
       Object.assign(v, { muted: true, playsInline: true, preload: 'auto', disablePictureInPicture: true });
       v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', '');
-      v.className = 'hnt-v'; v.src = src; this.stage.insertBefore(v, this.stills[0]);
+      v.className = 'hnt-v'; this.stage.insertBefore(v, this.stills[0]);
+      // Tải trọn tệp về bộ nhớ rồi mới gắn vào video: iPhone (Safari) bỏ qua preload, không tự tải trước đoạn kế tiếp
+      v._load = fetch(src).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+        .then(b => { if (v._dead) return; v._blob = URL.createObjectURL(b); v.src = v._blob; v.load(); })
+        .catch(() => { if (!v._dead && !v.getAttribute('src')) v.src = src; });
       this.pool.set(src, v);
       // Giới hạn số video giữ trong bộ nhớ: bỏ đoạn ít dùng nhất (không bỏ đoạn đang hiện)
       while (this.pool.size > POOL) {
         const [k, old] = this.pool.entries().next().value;
         if (old === this.showing) { this.pool.delete(k); this.pool.set(k, old); if (this.pool.size <= POOL + 1) break; continue; }
-        this.pool.delete(k); old.removeAttribute('src'); old.load(); old.remove();
+        this.pool.delete(k); old._dead = true; old.removeAttribute('src'); old.load(); old.remove(); if (old._blob) URL.revokeObjectURL(old._blob);
       }
       return v;
     }
+    // Sẵn sàng = đã tải xong tệp (không chờ sự kiện canplay: iPhone chỉ giải mã khi được yêu cầu phát)
     ready(v, ms) {
-      if (v.readyState >= 3) return Promise.resolve();
       return new Promise((res, rej) => {
-        const done = ok => { clearTimeout(t); v.removeEventListener('canplay', okH); v.removeEventListener('error', errH); ok ? res() : rej(new Error('video')); };
-        const okH = () => done(true), errH = () => done(false), t = setTimeout(() => done(false), ms);
-        v.addEventListener('canplay', okH); v.addEventListener('error', errH);
-        if (v.error) done(false);
+        const t = setTimeout(() => rej(new Error('timeout')), ms);
+        Promise.resolve(v._load).then(() => { clearTimeout(t); v.error ? rej(new Error('video')) : res(); });
       });
+    }
+    // Phát video; trình duyệt chặn tự phát (iPhone chế độ nguồn điện thấp) thì xin người xem chạm một lần
+    async tryPlay(v, skipP) {
+      this._starting = v;
+      try { await v.play(); return true; }
+      catch (err) {
+        if (err && err.name === 'AbortError') { try { await v.play(); return true; } catch (_) {} }
+        if (!err || err.name !== 'NotAllowedError') return false;
+        const b = this.el.querySelector('.hnt-tap');
+        b.hidden = false; this.loading(false);
+        return new Promise(res => {
+          b.onclick = ev => { ev.stopPropagation(); b.hidden = true; v.play().then(() => res(true), () => res(false)); };
+          skipP.then(() => { b.hidden = true; res(false); });
+        });
+      }
     }
     firstFrame(v) {
       return new Promise(res => {
@@ -201,8 +222,7 @@
       const ended = Promise.race([skipP, new Promise(r => { this._skipOne = r; v.onended = () => r('end'); })]);
       const waiting = () => this.loading(true), playing = () => this.loading(false);
       v.addEventListener('waiting', waiting); v.addEventListener('playing', playing);
-      try { await v.play(); }
-      catch (err) { v.removeEventListener('waiting', waiting); v.removeEventListener('playing', playing); return this.fallback(e, 'Trình duyệt chặn phát video'); }
+      if (!(await this.tryPlay(v, skipP))) { v.removeEventListener('waiting', waiting); v.removeEventListener('playing', playing); return this.fallback(e, 'Trình duyệt chặn phát video'); }
       const ff = await Promise.race([this.firstFrame(v).then(() => true), wait(3000).then(() => false)]);
       if (!ff) { v.pause(); v.removeEventListener('waiting', waiting); v.removeEventListener('playing', playing); return this.fallback(e, 'Không hiện được khung hình video'); }
       // Có khung hình đầu: hiện video, ẩn ảnh (giống hệt nhau nên không thấy đổi)

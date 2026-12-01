@@ -2,13 +2,13 @@
 
 > **Phiên sau bắt đầu ở đây.** Đọc file này → `.claude/skills/hn-architectural-experience/SKILL.md` → `references/requirements.md`. Làm việc trên nhánh `feature/hn-architectural-experience`.
 
-Cập nhật lần cuối: 01/12/2026.
+Cập nhật lần cuối: 01/12/2026 (lượt 2).
 
 ## Trạng thái giai đoạn
 
 | GĐ | Nội dung | Trạng thái |
 |---|---|---|
-| 00 | Audit, sao lưu, khóa bản ổn định, môi trường thử, rollback | **Xong phần làm được từ phiên này**. Còn chờ chủ hệ thống: sao lưu dữ liệu Supabase thật, tạo Supabase staging, (tùy chọn) tạo tag trên GitHub |
+| 00 | Audit, sao lưu, khóa bản ổn định, môi trường thử, rollback | **Xong.** Chủ hệ thống đã xuất sao lưu dữ liệu app (`sao-luu-xay-dung-2026-12-01.json`, 6,5 MB, lưu trên máy anh, ổ D). Còn chờ: tạo Supabase staging (khi tới GĐ 03), (tùy chọn) tag GitHub |
 | 01 | Cinematic Proof of Concept | **Xong bản kỹ thuật với dữ liệu minh họa** — chờ chủ hệ thống xem trên điện thoại thật và duyệt chất lượng hiệu ứng |
 | 02 | Design Manager trong thẻ dự án | Chưa làm (chờ duyệt 01) |
 | 03 | Bảo mật & xuất bản link | Chưa làm (cần Supabase staging) |
@@ -32,6 +32,12 @@ Cập nhật lần cuối: 01/12/2026.
 - Tài nguyên minh họa: nhà phố 5 × 16 m dựng three.js. 8 scene (2 ngoại thất + 1 đêm, khách, bếp, thang, sảnh lầu, ngủ), 8 transition × 2 chiều, MP4 + WebM. QC 16/16 đạt sau khi sửa lỗi camera xuyên trần.
 - Kiểm thử trình phát t32: 29/29 đạt (không khung đen, nhiều chặng, chiều ngược, fallback, xoay màn hình…). Có video quay màn hình máy tính + điện thoại.
 - Trang xem trước riêng tư (staging, không kết nối database): https://claude.ai/artifact/6NRkVjF7rBTrLd6EX29sWh
+
+## Phản hồi chủ hệ thống (01/12, lượt 2)
+- "Chưa thấy hiệu ứng chuyển cảnh, cơ bản nội dung đã ổn" → nguyên nhân: iPhone (Safari) không tải trước video, trình phát chờ `canplay` 12 s rồi rơi về ảnh mờ dần. Đã sửa (tải trọn đoạn vào bộ nhớ, phát ngay, nút "Chạm để xem" khi bị chặn tự phát), thêm kiểm thử giả lập iPhone `quality-check/ios-playback.test.js`. Chờ anh xem lại.
+- Đã sao lưu.
+- 3 công trình trong app không do công ty thiết kế → **anh sẽ tạo 1 công trình mẫu đã thiết kế** để dựng tour thật (thay cho Nhà anh Bắc – Chị Tuyền).
+- Yêu cầu mới: **danh sách công trình mẫu** công ty đã thiết kế để khách tham khảo.
 
 ## Chờ chủ hệ thống
 1. Xem bản trình diễn trên iPhone / Android / mở từ Zalo. Đánh giá cảm giác chuyển cảnh (tốc độ, độ mượt, góc máy) so với video tham khảo.
