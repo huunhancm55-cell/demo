@@ -718,19 +718,28 @@ function needProject() {
 
 function formProject(id) {
   const p = proj(id);
+  // Có kế hoạch tiến độ: ngày khởi công / dự kiến xong lấy theo kế hoạch, sửa ở đây thì kế hoạch đổi theo
+  const plan = p && typeof tasksOf === 'function' ? tasksOf(p.id) : [];
+  const pStart = plan.length ? plan.reduce((m, t) => (t.start < m ? t.start : m), plan[0].start) : '', pEnd = plan.length ? planStats(plan).finish : '';
   openForm({
-    title: p ? 'Sửa dự án' : 'Dự án mới', data: p || { status: 'active', start: today() },
+    title: p ? 'Sửa dự án' : 'Dự án mới', data: p ? (plan.length ? { ...p, start: pStart, end: pEnd } : p) : { status: 'active', start: today() },
     fields: [
       { k: 'name', label: 'Tên dự án', required: true, ph: 'VD: Nhà phố anh Minh – Q.7' },
       { k: 'client', label: 'Chủ đầu tư', half: true }, { k: 'phone', label: 'Điện thoại', type: 'tel', half: true },
       { k: 'address', label: 'Địa chỉ công trình' },
-      { k: 'start', label: 'Khởi công', type: 'date', half: true }, { k: 'end', label: 'Dự kiến xong', type: 'date', half: true },
+      { k: 'start', label: plan.length ? 'Khởi công (theo tiến độ)' : 'Khởi công', type: 'date', half: true }, { k: 'end', label: plan.length ? 'Dự kiến xong (theo tiến độ)' : 'Dự kiến xong', type: 'date', half: true },
       { k: 'contract', label: 'Giá trị hợp đồng (₫)', type: 'money', half: true }, { k: 'budget', label: 'Ngân sách chi phí (₫)', type: 'money', half: true },
       { k: 'status', label: 'Trạng thái', type: 'select', options: Object.entries(P_STATUS).map(([k, v]) => [k, v[0]]) },
       { k: 'note', label: 'Ghi chú', type: 'textarea', rows: 2 },
       { k: 'photos', label: 'Ảnh phối cảnh 3D (ảnh đầu tiên hiện trên thẻ dự án)', type: 'photos', max: 1600 },
     ],
-    onSave: v => { if (p) Object.assign(p, v); else S.projects.unshift({ id: uid(), ...v }); },
+    onSave: v => {
+      if (p && plan.length) {
+        syncPlanDates(p.id, pStart, pEnd, v.start, v.end);
+        const l2 = tasksOf(p.id); v.start = l2.reduce((m, t) => (t.start < m ? t.start : m), l2[0].start); v.end = planStats(l2).finish; // ghi đúng ngày theo kế hoạch sau khi đồng bộ
+      }
+      if (p) Object.assign(p, v); else S.projects.unshift({ id: uid(), ...v });
+    },
     onDelete: p && (() => {
       (p.photos || []).forEach(ph => DB.del('photos', ph));
       S.logs.filter(l => l.projectId === id).forEach(l => (l.photos || []).forEach(ph => DB.del('photos', ph)));

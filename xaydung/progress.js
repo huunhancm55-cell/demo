@@ -194,6 +194,45 @@ ${list.map((m, i) => `<tr><td class="c">${i + 1}</td><td>${esc(m.area || '')}</t
 <table class="nb signs"><tr><td class="c"><b>BÊN A (CHỦ NHÀ)</b><br><i>(Ký, ghi rõ họ tên)</i><br><br><br><br><br><b>${esc(p.client || '')}</b></td><td class="c"><b>BÊN B (NHÀ THẦU)</b><br><i>(Ký, ghi rõ họ tên)</i><br><br><br><br><br><b>${esc(s.rep || '')}</b></td></tr></table>`;
 }
 
+// Sửa ngày ở "Sửa dự án": đổi khởi công → dời các mốc chưa xong; đổi ngày xong → giãn / co các mốc chưa xong
+function syncPlanDates(pid, oldStart, oldEnd, newStart, newEnd) {
+  const undone = () => tasksOf(pid).filter(t => !t.done);
+  let msg = [];
+  const d1 = newStart && oldStart ? diffDays(newStart, oldStart) : 0;
+  if (d1 && confirm(`Ngày khởi công đổi ${d1 > 0 ? 'lùi' : 'sớm'} ${Math.abs(d1)} ngày.\nDời cả kế hoạch ${tasksOf(pid).length} mốc theo? (mốc đã xong vẫn giữ trạng thái và ngày xong thực tế)`)) {
+    tasksOf(pid).forEach(t => { t.start = addDays(t.start, d1); });
+    msg.push(`dời ${Math.abs(d1)} ngày`);
+  }
+  const curEnd = planStats(tasksOf(pid)).finish;
+  // Chỉ giãn / co khi người dùng đổi ô "Dự kiến xong" (chỉ đổi khởi công thì ngày xong dời theo)
+  if (newEnd && curEnd && newEnd !== oldEnd && newEnd !== curEnd && undone().length) {
+    const r = fitPlanToEnd(pid, newEnd, true);
+    if (r && confirm(`Kế hoạch tiến độ đang xong ngày ${fdate(curEnd)}.\n${newEnd > curEnd ? 'Giãn' : 'Co'} ${r.n} mốc chưa xong để xong đúng ngày ${fdate(newEnd)}?\n(Thời gian mỗi mốc ${newEnd > curEnd ? 'tăng' : 'giảm'} khoảng ${Math.abs(Math.round((r.k - 1) * 100))}%)`)) {
+      fitPlanToEnd(pid, newEnd); msg.push(`${newEnd > curEnd ? 'giãn' : 'co'} để xong ${fdate(newEnd)}`);
+    } else if (!r) toast('Ngày dự kiến xong quá sớm so với các mốc đang làm — không co được kế hoạch');
+  }
+  if (msg.length) setTimeout(() => toast('Đã cập nhật tiến độ: ' + msg.join(', ')), 300);
+}
+// Giãn / co đều các mốc chưa xong (giữ thứ tự và các việc gối đầu) để mốc cuối xong đúng ngày end
+function fitPlanToEnd(pid, end, dry) {
+  const list = tasksOf(pid).filter(t => !t.done);
+  if (!list.length) return null;
+  const A = list.reduce((m, t) => (t.start < m ? t.start : m), list[0].start), F = list.reduce((m, t) => (taskEnd(t) > m ? taskEnd(t) : m), '');
+  const span = diffDays(F, A) + 1, want = diffDays(end, A) + 1;
+  if (want < Math.max(3, list.length / 4)) return null;
+  const k = want / span;
+  if (dry) return { k, n: list.length };
+  for (const t of list) {
+    const s0 = diffDays(t.start, A), e0 = diffDays(taskEnd(t), A) + 1;
+    const s1 = Math.round(s0 * k), e1 = Math.max(s1 + 1, Math.round(e0 * k));
+    t.start = addDays(A, s1); t.days = e1 - s1;
+  }
+  // Làm tròn có thể lệch 1–2 ngày: chỉnh mốc kết thúc muộn nhất cho khớp đúng ngày xong
+  const last = list.reduce((m, t) => (taskEnd(t) > taskEnd(m) ? t : m), list[0]), diff = diffDays(end, taskEnd(last));
+  if (diff) last.days = Math.max(1, taskDays(last) + diff);
+  return { k, n: list.length };
+}
+
 // Tóm tắt trên thẻ dự án
 function progressSummaryHTML(p) {
   const list = tasksOf(p.id);
