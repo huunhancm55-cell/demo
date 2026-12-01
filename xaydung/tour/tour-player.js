@@ -292,8 +292,10 @@
     // Quy đổi tọa độ chuẩn hóa (trên ảnh gốc) sang điểm trên màn hình theo object-fit và tiêu điểm hiện tại
     rect() {
       const W = this.stage.clientWidth, H = this.stage.clientHeight, sc = this.m.scenes[this.cur] || {}, f = sc.focal || [0.5, 0.5];
-      const s = this.fit === 'cover' ? Math.max(W / this.aspect, H) / H : Math.min(W / this.aspect, H) / H;
-      const rh = H * s, rw = rh * this.aspect;
+      // Mỗi điểm nhìn có thể có khổ ảnh riêng (VD khung lấy từ video 16:9 giữa các ảnh render 3:2)
+      const A = sc.aspect ? sc.aspect[0] / sc.aspect[1] : this.aspect;
+      const s = this.fit === 'cover' ? Math.max(W / A, H) / H : Math.min(W / A, H) / H;
+      const rh = H * s, rw = rh * A;
       return { x: (W - rw) * f[0], y: (H - rh) * f[1], w: rw, h: rh, W, H };
     }
     layoutHotspots() {

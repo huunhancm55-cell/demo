@@ -61,6 +61,7 @@ Cập nhật lần cuối: 01/12/2026 (lượt 2).
 ## Thử AI video (Google Flow, gói Gemini Plus của chủ hệ thống, 02/12)
 - Lần 1 (Veo 3.1 Lite, nhầm chế độ "Thành phần"): video không bám ảnh, AI vẽ căn nhà khác (SSIM khung đầu 0,14 / cuối 0,03) → loại.
 - Lần 2 (Veo 3.1 Fast, chế độ "Khung hình", đoạn đường lộ → cổng, 8 s, 1080p): khung đầu khớp 0,984 ✅; chuyển động máy quay mượt, đúng hướng; khung cuối 0,84 ❌ (lệch vị trí so với ảnh cận cổng); **giây 4,6–5,2 hòa trộn hai cảnh (giàn hoa, nhà, cây hiện chồng mờ)** do hai ảnh render vốn không khớp nhau ❌; logo "Veo" hiện ở góc phải dưới ❌. Kết luận: chưa đạt nghiệm thu kiến trúc.
+- Theo ý chủ hệ thống: cắt lấy 4,4 s đầu (trước chỗ biến hình), làm chậm dần 1 s cuối → đoạn 5,4 s; khung cuối làm điểm nhìn trung gian mới "Trước cổng" (16:9) nên chuyển cảnh liền mạch. Đã gắn vào tour xem trước (V01, 2 chiều), kiểm thử máy tính + iPhone đạt. Còn logo Veo → chưa dùng cho khách.
 - Hướng: D5 cho các đoạn chính; nếu dùng AI chỉ cho cặp ảnh render cùng góc / cùng chi tiết (ảnh đầu – cuối dựng từ một mô hình).
 
 ## Chờ chủ hệ thống
