@@ -9,7 +9,65 @@ const addDays = (iso, n) => { const d = toDate(iso); d.setDate(d.getDate() + n);
 const diffDays = (a, b) => Math.round((toDate(a) - toDate(b)) / DAY_MS);
 const ddmm = iso => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '');
 const taskDays = t => Math.max(1, Math.round(+t.days || 1));
-const taskEnd = t => addDays(t.start, taskDays(t) - 1);
+// ---------- Ngày nghỉ (Tết…): số ngày của mốc là ngày làm việc, không tính những ngày nghỉ của công trình ----------
+const TET = { 2026: '2026-02-17', 2027: '2027-02-06', 2028: '2028-01-26', 2029: '2029-02-13', 2030: '2030-02-03', 2031: '2031-01-23', 2032: '2032-02-11', 2033: '2033-01-31', 2034: '2034-02-19', 2035: '2035-02-08' };
+const canChi = y => ['Canh', 'Tân', 'Nhâm', 'Quý', 'Giáp', 'Ất', 'Bính', 'Đinh', 'Mậu', 'Kỷ'][y % 10] + ' ' + ['Tý', 'Sửu', 'Dần', 'Mão', 'Thìn', 'Tỵ', 'Ngọ', 'Mùi', 'Thân', 'Dậu', 'Tuất', 'Hợi'][(y - 4) % 12];
+// Mặc định nghỉ từ khoảng 23 tháng Chạp đến hết mùng 8 Tết (sửa được)
+const tetBreak = y => ({ from: addDays(TET[y], -7), to: addDays(TET[y], 7), name: `Nghỉ Tết ${canChi(y)}`, tet: y });
+// Các Tết nằm trong khoảng [a, b] chưa có ngày nghỉ nào trùng
+const tetsIn = (a, b, br = []) => Object.keys(TET).map(Number).filter(y => { const t = tetBreak(y); return t.to >= a && t.from <= b && !br.some(x => x.from <= t.to && x.to >= t.from); });
+const normBreaks = list => {
+  const out = [];
+  for (const b of (list || []).filter(b => b && b.from && b.to && b.to >= b.from).map(b => ({ ...b })).sort((a, b) => a.from.localeCompare(b.from))) {
+    const l = out[out.length - 1];
+    if (l && b.from <= addDays(l.to, 1)) { if (b.to > l.to) l.to = b.to; } else out.push(b);
+  }
+  return out;
+};
+const breaksOf = pid => { const p = pid && typeof proj === 'function' ? proj(pid) : null; return p && p.breaks && p.breaks.length ? p.breaks : []; };
+const brLen = b => diffDays(b.to, b.from) + 1;
+const inBreak = (br, iso) => br.find(b => iso >= b.from && iso <= b.to);
+// Ngày làm việc đầu tiên từ iso (rơi vào ngày nghỉ thì sang ngày sau kỳ nghỉ)
+const snapWork = (br, iso) => { for (const b of br) if (iso >= b.from && iso <= b.to) iso = addDays(b.to, 1); return iso; };
+function workEnd(br, start, days) {
+  if (!br.length) return addDays(start, days - 1);
+  const s = snapWork(br, start);
+  let e = addDays(s, days - 1);
+  for (const b of br) { if (b.to < s) continue; if (b.from > e) break; e = addDays(e, brLen(b)); }
+  return e;
+}
+// Số ngày làm việc trong [a, b)
+function workCount(br, a, b) {
+  if (b <= a) return 0;
+  let n = diffDays(b, a);
+  for (const b2 of br) { const l = b2.from > a ? b2.from : a, r = b2.to < addDays(b, -1) ? b2.to : addDays(b, -1); if (r >= l) n -= diffDays(r, l) + 1; }
+  return n;
+}
+// Dời iso đi n ngày làm việc (n âm: sớm lại), bỏ qua ngày nghỉ
+function workShift(br, iso, n) {
+  if (!br.length) return addDays(iso, n);
+  let d = n > 0 ? snapWork(br, iso) : iso;
+  const st = n > 0 ? 1 : -1;
+  for (let i = 0; i < Math.abs(n); i++) { d = addDays(d, st); let b; while ((b = inBreak(br, d))) d = st > 0 ? addDays(b.to, 1) : addDays(b.from, -1); }
+  return d;
+}
+const workDiff = (br, a, b) => (a >= b ? workCount(br, b, a) : -workCount(br, a, b));
+const wShift = (pid, iso, n) => workShift(breaksOf(pid), iso, n);
+const wDiff = (pid, a, b) => workDiff(breaksOf(pid), a, b);
+const wNext = (pid, iso) => snapWork(breaksOf(pid), addDays(iso, 1));
+const taskEnd = t => workEnd(breaksOf(t.projectId), t.start, taskDays(t));
+// Ngày nghỉ nằm trong thời gian của mốc
+const taskOff = t => { const br = breaksOf(t.projectId); return br.length ? diffDays(taskEnd(t), t.start) + 1 - taskDays(t) : 0; };
+// Đổi ngày nghỉ của công trình: giữ nguyên số ngày làm việc giữa các mốc chưa xong
+function setBreaks(pid, list) {
+  const p = proj(pid), ob = breaksOf(pid), nb = normBreaks(list), undone = tasksOf(pid).filter(t => !t.done);
+  if (!undone.length) { p.breaks = nb; return; }
+  const A0 = snapWork(ob, undone.reduce((m, t) => (t.start < m ? t.start : m), undone[0].start));
+  const idx = undone.map(t => [t, workCount(ob, A0, snapWork(ob, t.start))]);
+  p.breaks = nb;
+  const A1 = snapWork(nb, A0);
+  idx.forEach(([t, i]) => { t.start = workShift(nb, A1, i); });
+}
 const tasksOf = pid => S.tasks.filter(t => t.projectId === pid).sort((a, b) => a.order - b.order);
 const LV = n => (n === 0 ? 'tầng trệt' : `lầu ${n}`);
 const LVT = n => (n === 0 ? 'Tầng trệt' : `Lầu ${n}`);
@@ -64,11 +122,11 @@ function buildPlan(o) {
   return out;
 }
 // Xếp ngày nối tiếp; mốc "par" làm song song với mốc ngay trước
-function schedule(list, start) {
-  let cursor = start, prev = null;
+function schedule(list, start, br = []) {
+  let cursor = snapWork(br, start), prev = null;
   for (const t of list) {
     t.start = t.par && prev ? prev.start : cursor;
-    const next = addDays(t.start, taskDays(t));
+    const next = snapWork(br, addDays(workEnd(br, t.start, taskDays(t)), 1));
     if (next > cursor) cursor = next;
     prev = t;
   }
@@ -200,7 +258,7 @@ function syncPlanDates(pid, oldStart, oldEnd, newStart, newEnd) {
   let msg = [];
   const d1 = newStart && oldStart ? diffDays(newStart, oldStart) : 0;
   if (d1 && confirm(`Ngày khởi công đổi ${d1 > 0 ? 'lùi' : 'sớm'} ${Math.abs(d1)} ngày.\nDời cả kế hoạch ${tasksOf(pid).length} mốc theo? (mốc đã xong vẫn giữ trạng thái và ngày xong thực tế)`)) {
-    tasksOf(pid).forEach(t => { t.start = addDays(t.start, d1); });
+    tasksOf(pid).forEach(t => { t.start = breaksOf(pid).length ? (t.start === oldStart ? newStart : wShift(pid, t.start, wDiff(pid, newStart, oldStart))) : addDays(t.start, d1); });
     msg.push(`dời ${Math.abs(d1)} ngày`);
   }
   const curEnd = planStats(tasksOf(pid)).finish;
@@ -217,18 +275,19 @@ function syncPlanDates(pid, oldStart, oldEnd, newStart, newEnd) {
 function fitPlanToEnd(pid, end, dry) {
   const list = tasksOf(pid).filter(t => !t.done);
   if (!list.length) return null;
-  const A = list.reduce((m, t) => (t.start < m ? t.start : m), list[0].start), F = list.reduce((m, t) => (taskEnd(t) > m ? taskEnd(t) : m), '');
-  const span = diffDays(F, A) + 1, want = diffDays(end, A) + 1;
+  const br = breaksOf(pid), A = snapWork(br, list.reduce((m, t) => (t.start < m ? t.start : m), list[0].start)), F = list.reduce((m, t) => (taskEnd(t) > m ? taskEnd(t) : m), '');
+  // Tính trên ngày làm việc (bỏ ngày nghỉ Tết…)
+  const span = workCount(br, A, addDays(F, 1)), want = workCount(br, A, addDays(end, 1));
   if (want < Math.max(3, list.length / 4)) return null;
   const k = want / span;
   if (dry) return { k, n: list.length };
   for (const t of list) {
-    const s0 = diffDays(t.start, A), e0 = diffDays(taskEnd(t), A) + 1;
+    const s0 = workCount(br, A, snapWork(br, t.start)), e0 = workCount(br, A, addDays(taskEnd(t), 1));
     const s1 = Math.round(s0 * k), e1 = Math.max(s1 + 1, Math.round(e0 * k));
-    t.start = addDays(A, s1); t.days = e1 - s1;
+    t.start = workShift(br, A, s1); t.days = e1 - s1;
   }
   // Làm tròn có thể lệch 1–2 ngày: chỉnh mốc kết thúc muộn nhất cho khớp đúng ngày xong
-  const last = list.reduce((m, t) => (taskEnd(t) > taskEnd(m) ? t : m), list[0]), diff = diffDays(end, taskEnd(last));
+  const last = list.reduce((m, t) => (taskEnd(t) > taskEnd(m) ? t : m), list[0]), diff = workDiff(br, end, taskEnd(last));
   if (diff) last.days = Math.max(1, taskDays(last) + diff);
   return { k, n: list.length };
 }
@@ -359,16 +418,17 @@ function chartHTML(pid, list, show, width, edit) {
     const status = s === 'done' ? `✓ Xong ${fdate(t.doneDate)}${late > 0 ? ` – trễ ${late} ngày` : late < 0 ? ` – sớm ${-late} ngày` : ' – đúng hạn'}`
       : s === 'late' ? `⚠ Trễ ${late} ngày (chưa xong)` : s === 'doing' ? 'Đang làm' : 'Chưa tới';
     const pay = pays[t.id];
-    const tip = `${t.name}\nKế hoạch: ${fdate(t.start)} – ${fdate(taskEnd(t))} (${taskDays(t)} ngày)\n${status}${pay ? `\n💰 ${pay.cap}: ${fmt(pay.amount)} đ${pay.state === 'paid' ? ' (đã thu)' : pay.state === 'due' ? ' (đến hạn thu)' : ''}` : ''}`;
+    const tip = `${t.name}\nKế hoạch: ${fdate(t.start)} – ${fdate(taskEnd(t))} (${taskDays(t)} ngày${taskOff(t) ? ` + nghỉ ${taskOff(t)} ngày` : ''})\n${status}${pay ? `\n💰 ${pay.cap}: ${fmt(pay.amount)} đ${pay.state === 'paid' ? ' (đã thu)' : pay.state === 'due' ? ' (đến hạn thu)' : ''}` : ''}`;
     const act = s === 'done' ? bar(t.doneDate < t.start ? t.doneDate : t.start, t.doneDate, 'done', '✓') : (s === 'doing' || s === 'late') ? bar(t.start, td, s, s === 'late' ? '⚠' : '') : '';
     const pe = x(addDays(taskEnd(t), 1));
     html += `<div class="gt-row" data-edit="${t.id}" data-tip="${esc(tip)}"><div class="gt-name" style="width:${NAME}px">${t.ps ? '➕ ' : ''}${esc(t.name)}</div><div class="gt-track" style="width:${W}px"><i class="gt-plan${edit && !t.done ? ' drag' : ''}"${edit && !t.done ? ` data-drag="${t.id}" title="Kéo để dời ngày · kéo mép phải để đổi số ngày"` : ''} style="left:${x(t.start)}px;width:${Math.max(ppd, pe - x(t.start))}px">${edit && !t.done ? '<b class="gt-rs"></b>' : ''}</i>${act}${pay ? `<b class="gt-pay" style="left:${Math.max(pe, act ? x(addDays(s === 'done' ? t.doneDate : td, 1)) + 16 : pe) + 4}px">💰</b>` : ''}</div></div>`;
   }
-  return `<div class="gt-legend small"><span><i class="sw plan"></i>Kế hoạch</span><span><i class="sw done"></i>✓ Đã xong</span><span><i class="sw doing"></i>Đang làm</span><span><i class="sw late"></i>⚠ Trễ</span><span><i class="sw today"></i>Hôm nay</span><span>💰 Đợt thanh toán</span></div>
+  return `<div class="gt-legend small"><span><i class="sw plan"></i>Kế hoạch</span><span><i class="sw done"></i>✓ Đã xong</span><span><i class="sw doing"></i>Đang làm</span><span><i class="sw late"></i>⚠ Trễ</span><span><i class="sw today"></i>Hôm nay</span>${breaksOf(pid).length ? '<span><i class="sw brk"></i>Ngày nghỉ (không tính)</span>' : ''}<span>💰 Đợt thanh toán</span></div>
     ${edit ? '<p class="small muted mb">Kéo thanh xám để dời ngày, kéo mép phải để đổi số ngày làm.</p>' : ''}
     <div class="gantt"><div class="gt-in" data-ppd="${ppd}" style="--wk:${7 * ppd}px;--off:${x(firstMon)}px">
       <div class="gt-row gt-head"><div class="gt-name small muted" style="width:${NAME}px">Mốc / công việc</div><div class="gt-track" style="width:${W}px">${ticks.join('')}</div></div>
       ${html}
+      ${breaksOf(pid).filter(b => b.to >= start && b.from <= end).map(b => { const a = b.from > start ? b.from : start, z = b.to < end ? b.to : end; return `<div class="gt-brk" style="left:${NAME + x(a)}px;width:${Math.max(ppd, x(addDays(z, 1)) - x(a))}px"><span>🧧 ${esc(b.name || 'Nghỉ')}</span></div>`; }).join('')}
       <div class="gt-today" style="left:${NAME + x(td) + Math.round(ppd / 2)}px"><span>Hôm nay ${ddmm(td)}</span></div>
     </div></div>`;
 }
@@ -490,11 +550,33 @@ function openProgress(pid) {
           <option value="paste"${setupSrc === 'paste' ? ' selected' : ''}>Dán danh sách công việc (từ hợp đồng, Excel, Zalo…)</option>
           <option value="tpl"${setupSrc === 'tpl' ? ' selected' : ''}>Mẫu nhà phố xây mới (chia theo từng tầng)</option></select></div>
         <div><label for="pgStart">Ngày khởi công</label><input type="date" id="pgStart" value="${esc(p.start || (old[0] && old[0].start) || today())}"></div>
+        <div class="full"><label class="chk"><input type="checkbox" id="pgTet"${(p.breaks || []).length && !(p.breaks || []).some(b => b.tet) ? '' : ' checked'}> 🧧 Trừ ngày nghỉ Tết (khoảng 23 tháng Chạp – mùng 8, sửa được sau)</label></div>
       </div>
       <div id="pgSrcBody" class="mt"></div>`;
     $p('#pgFoot').innerHTML = `${replacing ? '<button class="btn" type="button" id="pgCancel">← Tiến độ</button>' : ''}<button class="btn primary" type="button" id="pgCreate">${replacing ? 'Thay kế hoạch' : 'Tạo kế hoạch tiến độ'}</button>`;
     if (replacing) $p('#pgCancel').onclick = () => { replacing = false; setupSrc = null; draw(); };
     let rows = [], core = [];
+    // Ngày nghỉ áp cho kế hoạch mới: giữ ngày nghỉ đã đặt, thêm Tết nằm trong thời gian thi công
+    const setupBr = (start, fin) => {
+      const base = p.breaks || [];
+      if (!$p('#pgTet') || !$p('#pgTet').checked) return normBreaks(base.filter(b => !b.tet));
+      return normBreaks([...base, ...tetsIn(start, addDays(fin, 25), base).map(tetBreak)]);
+    };
+    // Xếp ngày các dòng: dòng có ngày ghi sẵn giữ đúng ngày (số ngày tính lại theo ngày làm việc), dòng còn lại nối tiếp
+    const seqRows = (inc, start, br) => {
+      let cur = snapWork(br, start);
+      return inc.map(r => {
+        const d = Math.max(1, Math.round(+r.days || 1));
+        const st = r.start ? snapWork(br, r.start) : cur, days = r.start ? Math.max(1, workCount(br, st, addDays(r.start, d))) : d, end = workEnd(br, st, days);
+        const nx = snapWork(br, addDays(end, 1)); if (nx > cur) cur = nx;
+        return { st, days, end };
+      });
+    };
+    const seqAll = (inc, start) => {
+      const r0 = seqRows(inc, start, []), br = setupBr(start, r0.reduce((m, x) => (x.end > m ? x.end : m), start));
+      return { res: seqRows(inc, start, br), br };
+    };
+    const brNote = (br, a, b) => { const l = br.filter(x => x.to >= a && x.from <= b); return l.length ? ` · đã trừ ${l.map(x => `${esc(x.name || 'ngày nghỉ')} (${ddmm(x.from)}–${ddmm(x.to)})`).join(', ')}` : ''; };
     // Bảng xem trước sửa được: bỏ chọn, đổi tên, số ngày từng mốc
     const drawRows = () => {
       const box = $p('#pgRows');
@@ -508,10 +590,9 @@ function openProgress(pid) {
       const el2 = $p('#pgRowsSum');
       if (!el2) return;
       const inc = rows.filter(r => r.inc), start = $p('#pgStart').value || today();
-      let cur = start, first = '';
-      for (const r of inc) { const st = r.start || cur, nx = addDays(st, Math.max(1, Math.round(+r.days || 1))); if (!first || st < first) first = st; if (nx > cur) cur = nx; }
-      const fin = addDays(cur, -1), fixed = inc.some(r => r.start);
-      el2.innerHTML = inc.length ? `<b>${inc.length} mốc</b> · ${fixed ? `theo ngày ghi trong danh sách, từ ${fdate(first)}` : `${diffDays(fin, start) + 1} ngày thi công nối tiếp`} · dự kiến xong <b>${fdate(fin)}</b> <span class="muted">(sửa số ngày, bỏ chọn mốc không cần; sau khi tạo vẫn sửa được)</span>` : '<span class="muted">Chưa có mốc nào.</span>';
+      const { res, br } = seqAll(inc, start), first = res.reduce((m, x) => (!m || x.st < m ? x.st : m), ''), fin = res.reduce((m, x) => (x.end > m ? x.end : m), '');
+      const fixed = inc.some(r => r.start);
+      el2.innerHTML = inc.length ? `<b>${inc.length} mốc</b> · ${fixed ? `theo ngày ghi trong danh sách, từ ${fdate(first)}` : `${diffDays(fin, start) + 1} ngày thi công nối tiếp`} · dự kiến xong <b>${fdate(fin)}</b>${brNote(br, first, fin)} <span class="muted">(sửa số ngày, bỏ chọn mốc không cần; sau khi tạo vẫn sửa được)</span>` : '<span class="muted">Chưa có mốc nào.</span>';
     };
     const ends = () => [$p('#pgPrep')?.checked && { group: 'Chuẩn bị', name: 'Nhận mặt bằng, lập biên bản hiện trạng, che chắn công trình', days: 1, inc: true },
       $p('#pgHand')?.checked && { group: 'Bàn giao', name: 'Vệ sinh, nghiệm thu, bàn giao công trình', days: 2, inc: true, pay: 'bangiao' }];
@@ -539,10 +620,14 @@ function openProgress(pid) {
     };
     const preview = () => {
       if (!$p('#pgPreview')) return;
-      const o2 = readTpl(), list = schedule(buildPlan(o2), o2.start), end = list.reduce((m, t) => (taskEnd(t) > m ? taskEnd(t) : m), '');
+      const o2 = readTpl(), { list, br } = tplPlan(o2), end = list.reduce((m, t) => (workEnd(br, t.start, taskDays(t)) > m ? workEnd(br, t.start, taskDays(t)) : m), '');
       const groups = [...new Set(list.map(t => t.group))];
-      $p('#pgPreview').innerHTML = `<b>${list.length} mốc</b> trong ${groups.length} giai đoạn · dự kiến hoàn thành <b>${fdate(end)}</b> (${diffDays(end, o2.start) + 1} ngày)
+      $p('#pgPreview').innerHTML = `<b>${list.length} mốc</b> trong ${groups.length} giai đoạn · dự kiến hoàn thành <b>${fdate(end)}</b> (${diffDays(end, o2.start) + 1} ngày${brNote(br, o2.start, end)})
         <div class="small muted mt">${groups.map(esc).join(' → ')}</div>`;
+    };
+    const tplPlan = o2 => {
+      const l0 = schedule(buildPlan(o2), o2.start), br = setupBr(o2.start, l0.reduce((m, t) => (taskEnd(t) > m ? taskEnd(t) : m), o2.start));
+      return { list: schedule(buildPlan(o2), o2.start, br), br };
     };
     const readTpl = () => ({ start: $p('#pgStart').value || today(), floors: +$p('#pgFloors').value, roof: $p('#pgRoof').value, tum: $p('#pgTum').checked, pile: $p('#pgPile').checked });
     $p('#pgBody').onchange = e => {
@@ -564,20 +649,20 @@ function openProgress(pid) {
     drawSrc();
     $p('#pgCreate').onclick = () => {
       const start = $p('#pgStart').value || today();
-      let list;
-      if (setupSrc === 'tpl') { const o2 = readTpl(); list = schedule(buildPlan(o2), start); p.plan = { floors: o2.floors, roof: o2.roof, tum: o2.tum, pile: o2.pile }; }
+      let list, br, plan;
+      if (setupSrc === 'tpl') { const o2 = { ...readTpl(), start }; ({ list, br } = tplPlan(o2)); plan = { floors: o2.floors, roof: o2.roof, tum: o2.tum, pile: o2.pile }; }
       else {
-        list = rows.filter(r => r.inc && String(r.name).trim()).map(r => ({ group: r.group || 'Thi công', name: String(r.name).trim(), days: Math.max(1, Math.round(+r.days || 1)), chk: r.chk || guessChk(r.name), pay: r.pay || '', ...(r.start ? { fixed: r.start } : {}), ...(r.note ? { note: r.note } : {}) }));
-        if (!list.length) return toast('Chưa có mốc nào');
+        const inc = rows.filter(r => r.inc && String(r.name).trim());
+        if (!inc.length) return toast('Chưa có mốc nào');
         // Mốc có ngày ghi sẵn (theo bảng tiến độ hợp đồng) giữ nguyên ngày, làm gối đầu được; mốc còn lại nối tiếp mốc trước
-        if (list.some(t => t.fixed)) {
-          let cur = start;
-          for (const t of list) { t.start = t.fixed || cur; delete t.fixed; const nx = addDays(t.start, t.days); if (nx > cur) cur = nx; }
-        } else schedule(list, start);
-        if (setupSrc === 'paste') p.planText = $p('#pgPaste').value;
-        p.plan = { src: setupSrc === 'paste' ? 'paste' : 'quote' };
+        const r2 = seqAll(inc, start);
+        br = r2.br;
+        list = inc.map((r, i) => ({ group: r.group || 'Thi công', name: String(r.name).trim(), start: r2.res[i].st, days: r2.res[i].days, chk: r.chk || guessChk(r.name), pay: r.pay || '', ...(r.note ? { note: r.note } : {}) }));
+        plan = { src: setupSrc === 'paste' ? 'paste' : 'quote' };
       }
       if (replacing && !confirm(`Thay ${old.length} mốc hiện có bằng ${list.length} mốc mới?`)) return;
+      if (setupSrc === 'paste') p.planText = $p('#pgPaste').value;
+      p.plan = plan; p.breaks = br;
       // Giữ trạng thái của mốc trùng tên đã xong (ảnh, nghiệm thu, ghi chú)
       const keep = new Map(old.filter(t => t.done || (t.photos || []).length || t.acc || t.note).map(t => [t.name.trim().toLowerCase(), t]));
       const used = new Set();
@@ -608,6 +693,70 @@ function openProgress(pid) {
   };
 
   // ---- Danh sách mốc ----
+  // ---- Ngày nghỉ (Tết, lễ…): các mốc không tính những ngày này ----
+  const planRange = list => [list.reduce((m, t) => (t.start < m ? t.start : m), list[0].start), planStats(list).finish];
+  const breakCardHTML = list => {
+    const [a, f] = planRange(list), miss = tetsIn(a, f, breaksOf(pid)).filter(y => tetBreak(y).to >= today());
+    if (miss.length) {
+      const b = tetBreak(miss[0]);
+      return `<div class="card mb brk-card"><div>🧧 Kế hoạch đi qua <b>Tết ${canChi(miss[0])} (mùng 1: ${fdate(TET[miss[0]])})</b> nhưng <b>chưa trừ ngày nghỉ Tết</b> — các mốc đang tính làm cả những ngày Tết.</div>
+      <div class="btns mt"><button class="btn sm primary" type="button" data-brk="tet:${miss[0]}">Trừ nghỉ Tết ${ddmm(b.from)} – ${ddmm(b.to)} (${brLen(b)} ngày)</button><button class="btn sm" type="button" data-brk="edit">Chọn ngày nghỉ khác</button></div></div>`;
+    }
+    const on = breaksOf(pid).filter(b => b.to >= a && b.from <= f);
+    return on.length ? `<div class="row between wrap small mb brk-line" style="gap:6px"><span>🧧 Không tính ngày nghỉ: ${on.map(b => `<b>${esc(b.name || 'Nghỉ')}</b> ${ddmm(b.from)}–${ddmm(b.to)} (${brLen(b)} ngày)`).join(', ')}</span><button class="linkbtn" type="button" data-brk="edit">Sửa</button></div>` : '';
+  };
+  // Thử áp ngày nghỉ mới rồi trả lại như cũ: biết trước ngày xong mới
+  const tryBreaks = nb => {
+    const P = proj(pid), keep = tasksOf(pid).map(t => [t, t.start]), ob = P.breaks;
+    setBreaks(pid, nb);
+    const fin = planStats(tasksOf(pid)).finish;
+    keep.forEach(([t, s0]) => { t.start = s0; });
+    if (ob === undefined) delete P.breaks; else P.breaks = ob;
+    return fin;
+  };
+  const applyBreaks = nb => {
+    const f0 = planStats(tasksOf(pid)).finish;
+    setBreaks(pid, nb);
+    const f1 = planStats(tasksOf(pid)).finish;
+    const P = proj(pid);
+    if (P.end && f0 && P.end === f0) P.end = f1;
+    commit();
+    toast(f1 !== f0 ? `Đã cập nhật ngày nghỉ · dự kiến xong ${fdate(f0)} → ${fdate(f1)}` : 'Đã cập nhật ngày nghỉ');
+    draw();
+  };
+  const drawBreaks = () => {
+    const list = tasksOf(pid), [a, f] = list.length ? planRange(list) : [today(), today()], f0 = list.length ? planStats(list).finish : '';
+    const br = normBreaks(proj(pid).breaks || []);
+    const render = () => {
+      const years = Object.keys(TET).map(Number).filter(y => { const t = tetBreak(y); return t.to >= addDays(a, -30) && t.from <= addDays(f, 400) && !br.some(b => b.from <= t.to && b.to >= t.from); }).slice(0, 2);
+      const valid = br.every(x => x.from && x.to && x.to >= x.from), f1 = list.length && valid ? tryBreaks(br) : f0;
+      $p('#pgBody').innerHTML = `<h3 class="mb">🧧 Ngày nghỉ của công trình</h3>
+        <p class="small muted mb">Những ngày này <b>không tính</b> vào số ngày của các mốc: mốc nào đang làm dở qua kỳ nghỉ thì tự kéo dài thêm, các mốc phía sau dời theo. Mốc đã xong giữ nguyên.</p>
+        ${br.map((b, i) => `<div class="card mb brk-row"><div class="fields">
+          <div class="full"><label for="brN${i}">Tên</label><input id="brN${i}" data-bi="${i}" data-bk="name" value="${esc(b.name || '')}" placeholder="VD: Nghỉ Tết, nghỉ lễ 30/4"></div>
+          <div><label for="brF${i}">Nghỉ từ ngày</label><input type="date" id="brF${i}" data-bi="${i}" data-bk="from" value="${esc(b.from)}"></div>
+          <div><label for="brT${i}">Đến hết ngày</label><input type="date" id="brT${i}" data-bi="${i}" data-bk="to" value="${esc(b.to)}"></div></div>
+          <div class="row between small mt"><span class="muted">${b.to >= b.from ? `${brLen(b)} ngày${b.tet ? ` · mùng 1 Tết: ${fdate(TET[b.tet])}` : ''}` : '<span class="neg">Ngày kết thúc trước ngày bắt đầu</span>'}</span><button class="linkbtn neg" type="button" data-brm="${i}">Bỏ kỳ nghỉ này</button></div></div>`).join('') || '<p class="muted small mb">Chưa có ngày nghỉ nào — các mốc đang tính liên tục cả Tết, lễ.</p>'}
+        <div class="btns">${years.map(y => `<button class="btn sm" type="button" data-badd="tet:${y}">+ Nghỉ Tết ${canChi(y)} ${y}</button>`).join('')}<button class="btn sm" type="button" data-badd="other">+ Ngày nghỉ khác</button></div>
+        ${list.length ? `<div class="card mt small" id="brPrev">Dự kiến xong: ${f1 !== f0 ? `${fdate(f0)} → <b>${fdate(f1)}</b>` : `<b>${fdate(f0)}</b> (không đổi)`}</div>` : ''}`;
+    };
+    render();
+    const b = $p('#pgBody');
+    b.oninput = null;
+    b.onchange = e => { const i = e.target.dataset.bi; if (i === undefined) return; br[+i][e.target.dataset.bk] = e.target.value; if (e.target.dataset.bk !== 'name') delete br[+i].tet; render(); };
+    b.onclick = e => {
+      const rm = e.target.closest('[data-brm]'), ad = e.target.closest('[data-badd]');
+      if (rm) { br.splice(+rm.dataset.brm, 1); render(); }
+      else if (ad) { const k = ad.dataset.badd, d0 = today() > a ? today() : a; br.push(k === 'other' ? { from: d0, to: d0, name: 'Ngày nghỉ' } : tetBreak(+k.slice(4))); br.sort((x, y) => x.from.localeCompare(y.from)); render(); }
+    };
+    $p('#pgFoot').innerHTML = `<button class="btn" type="button" id="brBack">← Tiến độ</button><button class="btn primary" type="button" id="brSave">Lưu ngày nghỉ</button>`;
+    $p('#brBack').onclick = () => draw();
+    $p('#brSave').onclick = () => {
+      if (br.some(x => !x.from || !x.to || x.to < x.from)) return toast('Kiểm tra lại ngày nghỉ: ngày kết thúc phải sau ngày bắt đầu');
+      applyBreaks(br);
+    };
+  };
+
   const drawPlan = list => {
     const td = today(), st = planStats(list);
     const groups = [];
@@ -620,6 +769,7 @@ function openProgress(pid) {
         <div class="stat"><div class="k">Trễ</div><div class="v ${st.late ? 'neg' : 'pos'}">${st.late ? `${st.late} mốc · ${st.lateDays} ngày` : 'Đúng tiến độ'}</div></div>
       </div>
       ${crew ? '' : payCardHTML(pid, payOpen)}
+      ${crew ? '' : breakCardHTML(list, st)}
       ${crew ? '' : '<div class="row between wrap small mb" style="gap:6px"><span class="muted">Kế hoạch chưa khớp hợp đồng?</span><button class="linkbtn" type="button" id="pgRedo">⟳ Lập lại kế hoạch theo hợp đồng / danh sách</button></div>'}
       <div class="row between wrap" style="gap:8px;margin-bottom:12px">
         <div class="chips" style="margin:0">${[['all', 'Tất cả'], ['todo', 'Chưa xong'], ['late', `Trễ (${st.late})`]].map(([k, v]) => `<button class="chip ${filter === k ? 'on' : ''}" type="button" data-pf="${k}">${v}</button>`).join('')}</div>
@@ -644,7 +794,7 @@ function openProgress(pid) {
       }).join('') || '<p class="muted small">Không có mốc nào.</p>'}`;
     if (S.ui.pgView === 'chart') $p('#pgChart').innerHTML = chartHTML(pid, list, show, $p('#pgBody').clientWidth - 28, !crew);
     if (crew) { $p('#pgFoot').innerHTML = '<p class="small muted">Bấm ô tròn để đánh dấu xong (kèm ảnh) · bấm tên mốc để thêm ảnh, ghi chú</p>'; return; }
-    $p('#pgFoot').innerHTML = `<button class="btn" type="button" id="pgAdd">+ Thêm mốc</button><button class="btn" type="button" id="pgShift">Dời kế hoạch</button><button class="btn danger" type="button" id="pgReset">Xóa kế hoạch</button>`;
+    $p('#pgFoot').innerHTML = `<button class="btn" type="button" id="pgAdd">+ Thêm mốc</button><button class="btn" type="button" id="pgShift">Dời kế hoạch</button><button class="btn" type="button" data-brk="edit">🧧 Ngày nghỉ</button><button class="btn danger" type="button" id="pgReset">Xóa kế hoạch</button>`;
     $p('#pgAdd').onclick = () => drawEdit(null);
     if ($p('#paySetup')) $p('#paySetup').onclick = drawPaySetup;
     $p('#pgRedo').onclick = () => { replacing = true; setupSrc = null; draw(); $p('#pgBody').scrollTop = 0; };
@@ -652,7 +802,7 @@ function openProgress(pid) {
       const v = prompt('Dời tất cả các mốc CHƯA XONG thêm bao nhiêu ngày?\n(Nhập số âm để kéo sớm lại, VD: 5 hoặc -3)', '3');
       const n = Math.round(+String(v || '').replace(',', '.'));
       if (!n) return;
-      tasksOf(pid).filter(t => !t.done).forEach(t => { t.start = addDays(t.start, n); });
+      tasksOf(pid).filter(t => !t.done).forEach(t => { t.start = wShift(pid, t.start, n); });
       commit(); toast(`Đã dời ${n > 0 ? 'thêm' : 'sớm'} ${Math.abs(n)} ngày`); draw();
     };
     $p('#pgReset').onclick = () => {
@@ -1010,10 +1160,10 @@ function openProgress(pid) {
       const ps = list.filter(t => t.group === 'Phát sinh'), hand = list.find(t => /bàn giao/i.test(t.group));
       after = ps.length ? ps[ps.length - 1] : hand ? list[list.indexOf(hand) - 1] : list[list.length - 1];
     } else { group = place.slice(2); const g = list.filter(t => t.group === group); after = g[g.length - 1]; }
-    const start = after ? addDays(taskEnd(after), 1) : today();
+    const start = after ? wNext(pid, taskEnd(after)) : today();
     const t = { id: uid(), projectId: pid, group, name: `${c.no}: ${c.title}`, start, days, order: (after ? after.order : -1) + 0.5, done: false, doneDate: '', photos: [], note: c.reason || '', ps: c.id, chk: guessChk(c.title) };
     const later = list.filter(x => x.order > t.order && !x.done);
-    if (later.length && confirm(`Đã thêm mốc “${t.name}” (${days} ngày) vào tiến độ.\nDời ${later.length} mốc chưa xong phía sau thêm ${days} ngày?`)) { later.forEach(x => { x.start = addDays(x.start, days); }); c.shifted = true; }
+    if (later.length && confirm(`Đã thêm mốc “${t.name}” (${days} ngày) vào tiến độ.\nDời ${later.length} mốc chưa xong phía sau thêm ${days} ngày?`)) { later.forEach(x => { x.start = wShift(pid, x.start, days); }); c.shifted = true; }
     S.tasks.push(t); renumber();
     openGroups = null;
     toast(`Đã đưa ${c.no} vào tiến độ`);
@@ -1107,7 +1257,7 @@ function openProgress(pid) {
       const place = $p('#chTask') ? $p('#chTask').value : '';
       const shift = !place && c.status === 'approved' && !wasApproved && !c.shifted && +c.days && tasksOf(pid).some(t => !t.done)
         && confirm(`Phiếu được duyệt ${c.days > 0 ? 'thêm' : 'bớt'} ${Math.abs(c.days)} ngày. Dời các mốc tiến độ chưa xong ${c.days > 0 ? 'lùi' : 'sớm'} ${Math.abs(c.days)} ngày?`);
-      if (shift) { tasksOf(pid).filter(t => !t.done).forEach(t => { t.start = addDays(t.start, c.days); }); c.shifted = true; }
+      if (shift) { tasksOf(pid).filter(t => !t.done).forEach(t => { t.start = wShift(pid, t.start, c.days); }); c.shifted = true; }
       if (orig) Object.assign(orig, c); else S.changes.push(c);
       if (place) addChangeTask(orig || c, place);
       const lk = S.tasks.find(t => t.projectId === pid && t.ps === c.id);
@@ -1130,7 +1280,7 @@ function openProgress(pid) {
     const list = tasksOf(pid), lastGroup = list.length ? list[list.length - 1].group : 'Khác';
     // Chèn vào giữa: việc mới đứng ngay sau mốc afterId, mặc định làm nối tiếp mốc đó
     const after = !orig && afterId ? list.find(x => x.id === afterId) : null;
-    const t = orig ? JSON.parse(JSON.stringify(orig)) : { id: uid(), projectId: pid, group: after ? after.group : lastGroup, name: '', start: after ? addDays(taskEnd(after), 1) : today(), days: after ? 2 : 1, done: false, doneDate: '', photos: [], note: '' };
+    const t = orig ? JSON.parse(JSON.stringify(orig)) : { id: uid(), projectId: pid, group: after ? after.group : lastGroup, name: '', start: after ? wNext(pid, taskEnd(after)) : today(), days: after ? 2 : 1, done: false, doneDate: '', photos: [], note: '' };
     const later = after ? list.filter(x => x.order > after.order && !x.done) : [];
     const added = [];
     const groups = [...new Set(list.map(x => x.group))];
@@ -1164,17 +1314,17 @@ function openProgress(pid) {
     // Số ngày phải dời các mốc phía sau khi chèn: phần việc mới kéo dài quá ngày kết thúc của mốc đứng trước
     const insDelta = () => {
       if (!after) return 0;
-      const st = $p('#pgS').value || t.start, d = Math.max(1, Math.round(dec($p('#pgD').value) || 1)), end = addDays(st, d - 1);
-      return Math.max(0, diffDays(end, taskEnd(after)));
+      const st = $p('#pgS').value || t.start, d = Math.max(1, Math.round(dec($p('#pgD').value) || 1)), end = workEnd(breaksOf(pid), st, d);
+      return Math.max(0, wDiff(pid, end, taskEnd(after)));
     };
     const insPrev = () => {
       if (!$p('#pgInsPrev')) return;
       const dl = insDelta(), fin = later.reduce((m, x) => (taskEnd(x) > m ? taskEnd(x) : m), '');
-      $p('#pgInsPrev').innerHTML = dl && $p('#pgInsShift').checked ? `→ Dời <b>${later.length} mốc</b> phía sau thêm <b>${dl} ngày</b> · dự kiến xong: ${fdate(fin)} → <b>${fdate(addDays(fin, dl))}</b>` : dl ? `<span class="warn">Không dời: các mốc phía sau có thể bị chồng lịch.</span>` : 'Việc mới nằm gọn trong thời gian mốc trước — không cần dời mốc nào.';
+      $p('#pgInsPrev').innerHTML = dl && $p('#pgInsShift').checked ? `→ Dời <b>${later.length} mốc</b> phía sau thêm <b>${dl} ngày</b> · dự kiến xong: ${fdate(fin)} → <b>${fdate(wShift(pid, fin, dl))}</b>` : dl ? `<span class="warn">Không dời: các mốc phía sau có thể bị chồng lịch.</span>` : 'Việc mới nằm gọn trong thời gian mốc trước — không cần dời mốc nào.';
     };
     if (after) {
       $p('#pgBody').onchange = e => {
-        if (e.target.name === 'insMode') { $p('#pgS').value = e.target.value === 'par' ? after.start : addDays(taskEnd(after), 1); }
+        if (e.target.name === 'insMode') { $p('#pgS').value = e.target.value === 'par' ? after.start : wNext(pid, taskEnd(after)); }
         insPrev();
       };
       $p('#pgBody').oninput = e => { if (e.target.id === 'pgD' || e.target.id === 'pgS') insPrev(); };
@@ -1189,15 +1339,15 @@ function openProgress(pid) {
       if (!confirm('Xóa mốc này?')) return;
       // Bỏ một việc nối tiếp: hỏi kéo các mốc chưa xong phía sau sớm lại
       const prevT = tasksOf(pid).filter(x => x.order < orig.order).pop(), behind = tasksOf(pid).filter(x => x.order > orig.order && !x.done);
-      const gap = orig.done ? 0 : Math.max(0, diffDays(taskEnd(orig), prevT ? taskEnd(prevT) : addDays(orig.start, -1)));
+      const gap = orig.done ? 0 : Math.max(0, wDiff(pid, taskEnd(orig), prevT ? taskEnd(prevT) : wShift(pid, orig.start, -1)));
       const pull = gap && behind.length && confirm(`Kéo ${behind.length} mốc chưa xong phía sau sớm lại ${gap} ngày?`);
       (orig.photos || []).forEach(ph => DB.del('photos', ph));
       S.tasks = S.tasks.filter(x => x.id !== orig.id);
-      if (pull) behind.forEach(x => { x.start = addDays(x.start, -gap); });
+      if (pull) behind.forEach(x => { x.start = wShift(pid, x.start, -gap); });
       renumber(); commit(); toast(pull ? `Đã xóa mốc, kéo ${behind.length} mốc sớm lại ${gap} ngày` : 'Đã xóa mốc'); draw();
     };
     $p('#pgSave').onclick = () => {
-      const name = $p('#pgN').value.trim(), days = Math.max(1, Math.round(dec($p('#pgD').value) || 1)), start = $p('#pgS').value || today();
+      const name = $p('#pgN').value.trim(), days = Math.max(1, Math.round(dec($p('#pgD').value) || 1)), start = snapWork(breaksOf(pid), $p('#pgS').value || today());
       const done = $p('#pgDone').checked;
       if (!name) { toast('Vui lòng nhập tên mốc'); return $p('#pgN').focus(); }
       if (done && !t.photos.length) return toast('Cần ít nhất 1 ảnh để đánh dấu xong');
@@ -1207,15 +1357,15 @@ function openProgress(pid) {
       added.filter(ph => !t.photos.includes(ph)).forEach(ph => DB.del('photos', ph));
       if (orig) {
         (orig.photos || []).filter(ph => !t.photos.includes(ph)).forEach(ph => DB.del('photos', ph));
-        const delta = diffDays(taskEnd(t), oldEnd);
-        if (delta && $p('#pgShiftNext')?.checked) tasksOf(pid).filter(x => x.order > orig.order && !x.done).forEach(x => { x.start = addDays(x.start, delta); });
+        const delta = wDiff(pid, taskEnd(t), oldEnd);
+        if (delta && $p('#pgShiftNext')?.checked) tasksOf(pid).filter(x => x.order > orig.order && !x.done).forEach(x => { x.start = wShift(pid, x.start, delta); });
         Object.assign(orig, t);
         if (!t.ps) delete orig.ps;
       } else if (after) {
         // Chèn ngay sau mốc đã chọn; dời các mốc chưa xong phía sau để biểu đồ tự khớp
         const dl = insDelta(), shift = dl && $p('#pgInsShift') && $p('#pgInsShift').checked;
         t.order = after.order + 0.5;
-        if (shift) later.forEach(x => { x.start = addDays(x.start, dl); });
+        if (shift) later.forEach(x => { x.start = wShift(pid, x.start, dl); });
         S.tasks.push(t); renumber();
         saved = true; commit(); toast(shift ? `Đã chèn “${name}”, dời ${later.length} mốc thêm ${dl} ngày` : `Đã chèn “${name}”`); return draw();
       } else {
@@ -1278,6 +1428,13 @@ function openProgress(pid) {
   el.addEventListener('mouseleave', () => { tip.hidden = true; });
   // ---- Kéo thanh kế hoạch trên biểu đồ: dời ngày (kéo thân) / đổi số ngày (kéo mép phải) ----
   let drag = null, justDragged = false;
+  // Kéo trên biểu đồ theo ngày lịch; số ngày của mốc tính theo ngày làm việc (bỏ ngày nghỉ)
+  const dragResult = (t, mode, dd) => {
+    const br = breaksOf(pid);
+    if (mode === 'move') { const start = snapWork(br, addDays(t.start, dd)); return { start, days: taskDays(t), end: workEnd(br, start, taskDays(t)) }; }
+    const end = addDays(taskEnd(t), dd), days = Math.max(1, workCount(br, snapWork(br, t.start), addDays(end, 1)));
+    return { start: t.start, days, end: workEnd(br, t.start, days) };
+  };
   el.addEventListener('pointerdown', e => {
     const bar = e.target.closest('.gt-plan.drag');
     if (!bar || crew || (e.pointerType === 'mouse' && e.button !== 0)) return;
@@ -1293,8 +1450,8 @@ function openProgress(pid) {
     drag.dd = drag.mode === 'resize' ? Math.max(1 - taskDays(drag.t), dd) : dd;
     if (drag.mode === 'move') drag.bar.style.left = drag.left + drag.dd * drag.ppd + 'px';
     else drag.bar.style.width = Math.max(drag.ppd, drag.width + drag.dd * drag.ppd) + 'px';
-    const st = drag.mode === 'move' ? addDays(drag.t.start, drag.dd) : drag.t.start, days = drag.mode === 'resize' ? taskDays(drag.t) + drag.dd : taskDays(drag.t);
-    tip.textContent = `${drag.t.name}\n${fdate(st)} – ${fdate(addDays(st, days - 1))} · ${days} ngày${drag.dd ? ` (${drag.dd > 0 ? '+' : ''}${drag.dd} ngày)` : ''}`;
+    const g = dragResult(drag.t, drag.mode, drag.dd), off = diffDays(g.end, g.start) + 1 - g.days;
+    tip.textContent = `${drag.t.name}\n${fdate(g.start)} – ${fdate(g.end)} · ${g.days} ngày${off ? ` (+${off} ngày nghỉ)` : ''}${drag.dd ? ` (${drag.dd > 0 ? '+' : ''}${drag.dd} ngày)` : ''}`;
     tip.hidden = false; tip.style.left = Math.min(innerWidth - tip.offsetWidth - 8, e.clientX + 14) + 'px'; tip.style.top = Math.max(8, e.clientY - tip.offsetHeight - 14) + 'px';
   });
   const endDrag = () => {
@@ -1304,9 +1461,10 @@ function openProgress(pid) {
     if (!dd) return;
     justDragged = true; setTimeout(() => { justDragged = false; }, 300);
     const oldEnd = taskEnd(t);
-    if (mode === 'move') t.start = addDays(t.start, dd); else t.days = taskDays(t) + dd;
-    const delta = diffDays(taskEnd(t), oldEnd), later = tasksOf(pid).filter(x => x.order > t.order && !x.done && x.id !== t.id);
-    if (delta && later.length && confirm(`Mốc “${t.name}” ${delta > 0 ? 'kết thúc trễ thêm' : 'xong sớm'} ${Math.abs(delta)} ngày.\nDời ${later.length} mốc chưa xong phía sau theo?`)) later.forEach(x => { x.start = addDays(x.start, delta); });
+    const g = dragResult(t, mode, dd);
+    t.start = g.start; t.days = g.days;
+    const delta = wDiff(pid, taskEnd(t), oldEnd), later = tasksOf(pid).filter(x => x.order > t.order && !x.done && x.id !== t.id);
+    if (delta && later.length && confirm(`Mốc “${t.name}” ${delta > 0 ? 'kết thúc trễ thêm' : 'xong sớm'} ${Math.abs(delta)} ngày.\nDời ${later.length} mốc chưa xong phía sau theo?`)) later.forEach(x => { x.start = wShift(pid, x.start, delta); });
     commit(); draw();
     toast(mode === 'move' ? `Đã dời “${t.name}” ${dd > 0 ? 'thêm' : 'sớm'} ${Math.abs(dd)} ngày` : `“${t.name}” giờ ${taskDays(t)} ngày`);
   };
@@ -1314,10 +1472,11 @@ function openProgress(pid) {
   el.addEventListener('pointercancel', () => { if (drag) { drag.bar.style.left = drag.left + 'px'; drag.bar.style.width = drag.width + 'px'; drag.bar.classList.remove('on'); drag = null; tip.hidden = true; } });
   el.addEventListener('click', e => { if (justDragged) { e.stopPropagation(); e.preventDefault(); justDragged = false; } }, true);
   el.addEventListener('click', e => {
-    const x = e.target.closest('[data-pf],[data-gt],[data-done],[data-gdone],[data-edit],[data-view],[data-paid],[data-unpaid],[data-pdet],[data-ins],[data-tab],[data-acc],[data-chg],[data-chpaid],[data-chunpaid],[data-gotab],[data-mf],[data-mchoose],[data-mat]');
+    const x = e.target.closest('[data-brk],[data-pf],[data-gt],[data-done],[data-gdone],[data-edit],[data-view],[data-paid],[data-unpaid],[data-pdet],[data-ins],[data-tab],[data-acc],[data-chg],[data-chpaid],[data-chunpaid],[data-gotab],[data-mf],[data-mchoose],[data-mat]');
     if (!x) return;
     if (x.dataset.tab || x.dataset.gotab) { tab = x.dataset.tab || x.dataset.gotab; tip.hidden = true; draw(); $p('#pgBody').scrollTop = 0; return; }
     if (x.dataset.ins) { tip.hidden = true; return drawEdit(null, x.dataset.ins); }
+    if (x.dataset.brk) { tip.hidden = true; if (x.dataset.brk === 'edit') { drawBreaks(); $p('#pgBody').scrollTop = 0; return; } return applyBreaks([...(proj(pid).breaks || []), tetBreak(+x.dataset.brk.slice(4))]); }
     if (x.dataset.mf) { matFilter = x.dataset.mf; return draw(); }
     if (x.dataset.mchoose) return chooseMat(x.dataset.mchoose);
     if (x.dataset.mat) return drawMaterial(x.dataset.mat);

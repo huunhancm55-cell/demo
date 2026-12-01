@@ -224,6 +224,10 @@ label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); 
 .gt-g.done { color: var(--st-done); } .gt-g.late { color: var(--st-late); }
 .gt-pay { position: absolute; top: 6px; font-size: 12px; line-height: 18px; }
 .gt-today { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px dashed var(--accent); z-index: 1; pointer-events: none; }
+.gt-brk { position: absolute; top: 26px; bottom: 0; z-index: 1; pointer-events: none; background: repeating-linear-gradient(135deg, rgba(214, 69, 65, .16) 0 4px, transparent 4px 9px); border-left: 1px solid rgba(214, 69, 65, .5); border-right: 1px solid rgba(214, 69, 65, .5); }
+.gt-brk span { position: absolute; top: 4px; left: 3px; font-size: 10.5px; font-weight: 700; color: var(--st-late); background: var(--card); padding: 0 3px; border-radius: 4px; white-space: nowrap; }
+.gt-legend .sw.brk { height: 12px; border-radius: 2px; background: repeating-linear-gradient(135deg, rgba(214, 69, 65, .35) 0 3px, transparent 3px 6px); border: 1px solid rgba(214, 69, 65, .5); }
+.brk-card { border-color: rgba(214, 69, 65, .45); background: color-mix(in srgb, var(--st-late) 8%, var(--card)); }
 .gt-today span { position: absolute; top: 4px; left: 4px; font-size: 10.5px; color: var(--accent); font-weight: 700; white-space: nowrap; background: var(--card); padding: 0 3px; border-radius: 4px; }
 .gt-tip { position: fixed; z-index: 60; background: #1d232b; color: #fff; font-size: 12.5px; line-height: 1.45; padding: 8px 10px; border-radius: 8px; white-space: pre-line; pointer-events: none; max-width: 300px; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
 .gt-tip[hidden] { display: none; }
