@@ -1,0 +1,72 @@
+/* HN Cinematic Tour — giao diện trình diễn toàn màn hình (tối, kiến trúc là trọng tâm) */
+.hnt { --ink: #0f151c; --paper: #f4f2ed; --sun: #f2b866; --glass: rgba(15, 21, 28, .58); --line: rgba(244, 242, 237, .16);
+  position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--ink); color: var(--paper);
+  font-family: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; -webkit-tap-highlight-color: transparent; user-select: none; touch-action: manipulation; }
+.hnt * { box-sizing: border-box; }
+.hnt-stage { position: absolute; inset: 0; }
+.hnt-stage > video, .hnt-stage > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; pointer-events: none; }
+.hnt.fit-contain .hnt-stage > video, .hnt.fit-contain .hnt-stage > img { object-fit: contain; }
+.hnt-v { z-index: 1; background: transparent; }
+.hnt-v.on { opacity: 1; }
+.hnt-still { z-index: 2; }
+.hnt-still.on { opacity: 1; }
+.hnt-still.fade { transition: opacity .55s ease; }
+/* Hotspot */
+.hnt-hs { position: absolute; inset: 0; z-index: 3; transition: opacity .35s ease; }
+.hnt-hs.hide, .hnt.moving .hnt-hs { opacity: 0; pointer-events: none; }
+.hnt-h { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 8px; margin: -22px 0 0 -22px; padding: 0; min-height: 44px; border: 0; background: none; color: var(--paper); font: inherit; cursor: pointer; }
+.hnt-h[hidden] { display: none; }
+.hnt-h i { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; font-style: normal; font-weight: 700; font-size: 14px; position: relative; }
+.hnt-h i::before { content: ''; position: absolute; width: 18px; height: 18px; border-radius: 50%; background: rgba(244, 242, 237, .92); box-shadow: 0 0 0 5px rgba(244, 242, 237, .28), 0 2px 10px rgba(0, 0, 0, .35); transition: transform .2s ease, box-shadow .2s ease; }
+.hnt-h.go i::after { content: ''; position: absolute; width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid rgba(244, 242, 237, .7); animation: hnt-pulse 2.4s ease-out infinite; }
+.hnt-h.info i { color: var(--ink); } .hnt-h.info i::before { background: var(--sun); box-shadow: 0 0 0 5px rgba(242, 184, 102, .3), 0 2px 10px rgba(0, 0, 0, .35); }
+.hnt-h.info i { z-index: 0; } .hnt-h.info i::before { z-index: -1; }
+.hnt-h span { padding: 5px 10px; border-radius: 99px; background: var(--glass); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); font-size: 13px; font-weight: 600; white-space: nowrap; letter-spacing: .01em; opacity: .95; }
+.hnt-h.left { flex-direction: row-reverse; translate: calc(-100% + 44px) 0; }
+.hnt-h:hover i::before, .hnt-h:focus-visible i::before { transform: scale(1.25); }
+.hnt-h:focus-visible { outline: none; } .hnt-h:focus-visible span { outline: 2px solid var(--sun); }
+/* Hotspot ghim mép màn hình (ngoài khung ảnh khi điện thoại dọc) */
+.hnt-h.edge i::after { animation: none; border-style: dashed; }
+.hnt-h.edge span::before { content: attr(data-arrow); }
+.hnt-h.edge.left span::before { content: none; } .hnt-h.edge.left span::after { content: attr(data-arrow); }
+@keyframes hnt-pulse { 0% { transform: scale(.55); opacity: .9; } 70%, 100% { transform: scale(1.25); opacity: 0; } }
+/* Khung trên / chú thích / thanh điều khiển */
+.hnt-top { position: absolute; z-index: 5; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 24px; background: linear-gradient(rgba(10, 14, 18, .55), transparent); pointer-events: none; }
+.hnt-brand { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+.hnt-brand b { font-size: 13px; letter-spacing: .28em; color: var(--sun); }
+.hnt-brand span { font-size: 13px; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hnt-badge { flex: none; font-size: 11.5px; font-weight: 700; padding: 4px 9px; border-radius: 99px; background: rgba(180, 83, 47, .85); color: #fff; letter-spacing: .02em; pointer-events: auto; }
+.hnt-cap { position: absolute; z-index: 5; left: 16px; right: 16px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); pointer-events: none; text-shadow: 0 2px 14px rgba(0, 0, 0, .55); transition: opacity .4s ease, transform .4s ease; }
+.hnt-cap small { display: block; font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: var(--sun); font-weight: 700; }
+.hnt-cap h2 { margin: 4px 0 0; font-size: clamp(22px, 4.2vw, 38px); font-weight: 700; line-height: 1.15; }
+.hnt.moving .hnt-cap { opacity: 0; transform: translateY(6px); }
+.hnt-bar { position: absolute; z-index: 6; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; align-items: center; overflow-x: auto; scrollbar-width: none; padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, rgba(10, 14, 18, .62)); }
+.hnt-bar::-webkit-scrollbar { display: none; }
+.hnt-btn { flex: none; min-height: 44px; min-width: 44px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--line); background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: var(--paper); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.hnt-btn:hover { border-color: rgba(242, 184, 102, .7); }
+.hnt-btn.wide { background: var(--sun); color: #1a1206; border-color: var(--sun); }
+.hnt-btn.off { opacity: .55; text-decoration: line-through; }
+.hnt-btn:disabled { opacity: .35; cursor: default; }
+.hnt-btn[hidden] { display: none; }
+.hnt-skip { position: absolute; z-index: 7; right: 16px; top: calc(64px + env(safe-area-inset-top, 0px)); min-height: 40px; padding: 0 16px; border-radius: 99px; border: 1px solid var(--line); background: var(--glass); color: var(--paper); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.hnt-skip[hidden], .hnt-load[hidden], .hnt-menu[hidden], .hnt-card[hidden], .hnt-toast[hidden] { display: none; }
+.hnt-load { position: absolute; z-index: 6; left: 0; right: 0; top: 0; height: 3px; overflow: hidden; }
+.hnt-load i { position: absolute; top: 0; height: 3px; width: 30%; background: var(--sun); animation: hnt-bar 1.1s ease-in-out infinite; }
+@keyframes hnt-bar { from { left: -30%; } to { left: 100%; } }
+/* Bảng chọn không gian / thông tin */
+.hnt-menu, .hnt-card { position: absolute; z-index: 8; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); max-height: 62%; overflow: auto; padding: 16px; border-radius: 18px; background: rgba(15, 21, 28, .86); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--line); box-shadow: 0 18px 50px rgba(0, 0, 0, .45); }
+@media (min-width: 760px) { .hnt-menu, .hnt-card { left: auto; width: 420px; right: 16px; } }
+.hnt-menu h4 { margin: 4px 0 8px; font-size: 12px; letter-spacing: .18em; text-transform: uppercase; color: var(--sun); }
+.hnt-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 10px; }
+.hnt-grid button { padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #16202a; color: var(--paper); font: inherit; text-align: left; cursor: pointer; }
+.hnt-grid button.cur { border-color: var(--sun); }
+.hnt-grid img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.hnt-grid span { display: block; padding: 7px 9px; font-size: 13px; font-weight: 600; }
+.hnt-card small { color: var(--sun); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; }
+.hnt-card h3 { margin: 4px 0 6px; font-size: 19px; }
+.hnt-card p { margin: 0; font-size: 14.5px; line-height: 1.55; opacity: .9; }
+.hnt-card .hnt-note { margin-top: 10px; font-size: 12px; opacity: .6; font-style: italic; }
+.hnt-x { float: right; width: 36px; height: 36px; margin: -6px -6px 0 8px; border-radius: 50%; border: 0; background: rgba(244, 242, 237, .1); color: var(--paper); font-size: 20px; cursor: pointer; }
+.hnt-toast { position: absolute; z-index: 9; left: 50%; top: calc(64px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); max-width: calc(100% - 32px); padding: 9px 14px; border-radius: 12px; background: rgba(15, 21, 28, .9); font-size: 13.5px; text-align: center; }
+.hnt.guided .hnt-bar .hnt-btn:not(.wide) { opacity: .7; }
+@media (prefers-reduced-motion: reduce) { .hnt-h.go i::after { animation: none; } }

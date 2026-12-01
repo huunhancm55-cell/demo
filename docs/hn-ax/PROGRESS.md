@@ -1,0 +1,55 @@
+# PROGRESS — HN Architectural Experience
+
+> **Phiên sau bắt đầu ở đây.** Đọc file này → `.claude/skills/hn-architectural-experience/SKILL.md` → `references/requirements.md`. Làm việc trên nhánh `feature/hn-architectural-experience`.
+
+Cập nhật lần cuối: 01/12/2026.
+
+## Trạng thái giai đoạn
+
+| GĐ | Nội dung | Trạng thái |
+|---|---|---|
+| 00 | Audit, sao lưu, khóa bản ổn định, môi trường thử, rollback | **Xong phần làm được từ phiên này**. Còn chờ chủ hệ thống: sao lưu dữ liệu Supabase thật, tạo Supabase staging, (tùy chọn) tạo tag trên GitHub |
+| 01 | Cinematic Proof of Concept | **Xong bản kỹ thuật với dữ liệu minh họa** — chờ chủ hệ thống xem trên điện thoại thật và duyệt chất lượng hiệu ứng |
+| 02 | Design Manager trong thẻ dự án | Chưa làm (chờ duyệt 01) |
+| 03 | Bảo mật & xuất bản link | Chưa làm (cần Supabase staging) |
+| 04 | Client Portal (nâng cấp xem.html) | Chưa làm |
+| 05 | Góp ý & duyệt | Chưa làm |
+| 06 | Higgsfield | Chưa làm — **không gọi khi chưa duyệt chi phí** |
+| 07 | SketchUp / D5 | Chưa làm (cần file .skp, D5 của dự án) |
+| 08 | Design & Construction | Chưa làm |
+
+## Đã làm (01/12/2026)
+- Khóa bản ổn định: nhánh `backup/stable-2026-12-01` = `44ea19c` (main). Tag không đẩy được từ phiên → hướng dẫn tạo trên GitHub (BACKUP.md).
+- Nhánh `feature/hn-architectural-experience`.
+- Audit (AUDIT.md), kế hoạch sao lưu (BACKUP.md), môi trường (DEVELOPMENT.md), migration (MIGRATION.md), triển khai (DEPLOYMENT.md), rollback (ROLLBACK.md).
+- Kiểm thử khứ hồi sao lưu → khôi phục trên bản stable và bản feature: khớp 100%.
+- Claude Skill `hn-architectural-experience` (requirements hợp nhất, 8 tài liệu tham chiếu, 6 template, script dựng / sinh manifest / QC, 2 bài kiểm thử).
+- **Cinematic Tour Engine** `xaydung/tour/`:
+  - tour-graph: BFS, cạnh 2 chiều;
+  - tour-player: state machine 7 trạng thái, bộ đệm video, giữ khung cuối, fallback, bỏ qua, khóa điều hướng, giảm chuyển động;
+  - hotspot chuẩn hóa, ghim mép khi điện thoại dọc;
+  - tham quan tự động, menu tầng / phòng, ngày / đêm, xem toàn khung.
+- Tài nguyên minh họa: nhà phố 5 × 16 m dựng three.js. 8 scene (2 ngoại thất + 1 đêm, khách, bếp, thang, sảnh lầu, ngủ), 8 transition × 2 chiều, MP4 + WebM. QC 16/16 đạt sau khi sửa lỗi camera xuyên trần.
+- Kiểm thử trình phát t32: 29/29 đạt (không khung đen, nhiều chặng, chiều ngược, fallback, xoay màn hình…). Có video quay màn hình máy tính + điện thoại.
+- Trang xem trước riêng tư (staging, không kết nối database): https://claude.ai/artifact/6NRkVjF7rBTrLd6EX29sWh
+
+## Chờ chủ hệ thống
+1. Xem bản trình diễn trên iPhone / Android / mở từ Zalo. Đánh giá cảm giác chuyển cảnh (tốc độ, độ mượt, góc máy) so với video tham khảo.
+2. Sao lưu dữ liệu thật (BACKUP.md bước 1–5) rồi báo "đã sao lưu".
+3. Tạo Supabase project staging (DEVELOPMENT.md) khi tới giai đoạn 03.
+4. Cung cấp hồ sơ Nhà anh Bắc – Chị Tuyền: file SketchUp, bản vẽ mặt bằng, render D5 (gửi riêng, không đưa lên GitHub công khai).
+5. Quyết định nguồn video cho nhà thật: camera animation từ D5 / SketchUp (0 đồng, chính xác) hay AI video (Higgsfield, tốn credit).
+
+## Việc tiếp theo (khi được duyệt)
+- GĐ 01b: dựng tour thật cho Nhà anh Bắc – Chị Tuyền từ SketchUp / D5 theo `references/townhouse-workflow.md`.
+- GĐ 02: cờ tính năng `hnax-flags.js` (mặc định tắt) + nút "Thiết kế & Trình diễn" trên thẻ dự án (chỉ khi cờ bật) + kind `tours` (metadata) + bucket riêng tư `design`.
+
+## Lỗi / hạn chế còn tồn tại
+- Mô hình minh họa đơn giản (khối hộp, ánh sáng cơ bản, vài mảng tối ở mép sàn / lan can cầu thang): chỉ để thử bộ máy, **không** đại diện chất lượng hình ảnh cuối cùng (sẽ dùng D5).
+- Video 1280×720, 30 fps; chưa có bản 1080p / mobile riêng.
+- Chưa kiểm thử trên thiết bị thật (Safari iPhone, Zalo). Chromium kiểm thử phát MP4 H.264 và WebM.
+- Trang xem trước Artifact: nếu trình duyệt chặn video, bộ máy tự chuyển ảnh mờ dần (FALLBACK).
+- Chưa có cờ tính năng trong app (module chưa tích hợp nên không ảnh hưởng production).
+
+## Chi phí / credit đã dùng
+0 đồng. Không gọi dịch vụ AI trả phí nào.

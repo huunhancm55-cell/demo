@@ -1,0 +1,7 @@
+"Create a single continuous cinematic architectural camera movement between the supplied start frame and end frame of a real Vietnamese townhouse.
+Preserve the exact original building geometry, structural dimensions, wall positions, doors, windows, staircase geometry, ceiling heights, floor levels, material finishes, furniture placement and architectural details.
+Follow the actual architectural circulation path.
+Use smooth stabilized camera motion, realistic perspective, physically plausible parallax, consistent lighting, exposure and cinematic color grading.
+Maintain the same architectural identity throughout the entire shot.
+No abrupt cuts, no teleportation, no morphing, no geometry deformation, no new architectural elements, no disappearing walls, no moving furniture, no impossible camera movement through solid surfaces.
+The first and final frames must match the supplied architectural keyframes as closely as possible."

@@ -1,0 +1,6 @@
+{
+  "projectId": "", "revisionId": "PA01-R01",
+  "link": { "access": "link | pin | account", "pinRequired": false, "expiresAt": null, "locked": false },
+  "sections": { "exterior": true, "interior": true, "floorplans": true, "tourVideo": true, "variants": false, "materials": true, "progress": true, "logs": false, "acceptance": false, "feedback": true, "approval": false },
+  "rule": "Chỉ mục đã duyệt mới được bật; bản nháp không bao giờ công bố"
+}

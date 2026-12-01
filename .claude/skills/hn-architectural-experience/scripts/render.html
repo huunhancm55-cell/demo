@@ -1,0 +1,159 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>HN-AX render</title>
+<style>html,body{margin:0;background:#000}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js"}}</script>
+</head><body>
+<script type="module">
+// Mô hình nhà phố MINH HỌA (5 x 16 m, trệt + 1 lầu) — chỉ dùng để thử bộ máy trình diễn, không phải hồ sơ công trình thật.
+import * as THREE from 'three';
+const W = +(new URLSearchParams(location.search).get('w') || 1280), H = +(new URLSearchParams(location.search).get('h') || 720);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H); renderer.setPixelRatio(1);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(62, W / H, 0.05, 400);
+
+// ---------- Vật liệu ----------
+const tex = (w, h, draw, rep) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; if (rep) t.repeat.set(rep[0], rep[1]); t.anisotropy = 8; return t; };
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const woodTex = (rep, base = [150, 104, 66]) => tex(512, 512, (g, w, h) => {
+  for (let i = 0; i < 8; i++) { const k = 0.85 + rnd() * 0.3; g.fillStyle = `rgb(${base[0] * k | 0},${base[1] * k | 0},${base[2] * k | 0})`; g.fillRect(0, i * h / 8, w, h / 8);
+    for (let j = 0; j < 40; j++) { g.strokeStyle = `rgba(60,35,15,${0.05 + rnd() * 0.08})`; g.beginPath(); const y = i * h / 8 + rnd() * h / 8; g.moveTo(0, y); g.bezierCurveTo(w / 3, y + rnd() * 6 - 3, 2 * w / 3, y + rnd() * 6 - 3, w, y); g.stroke(); }
+    g.fillStyle = 'rgba(40,25,10,.5)'; g.fillRect(0, i * h / 8, w, 2); g.fillRect(rnd() * w, i * h / 8, 2, h / 8); }
+}, rep);
+const tileTex = (rep, c1 = '#d9d6cf', grout = '#b9b4aa') => tex(256, 256, (g, w, h) => { g.fillStyle = grout; g.fillRect(0, 0, w, h); for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { const k = 0.96 + rnd() * 0.06; g.fillStyle = c1; g.globalAlpha = k; g.fillRect(i * w / 2 + 2, j * h / 2 + 2, w / 2 - 4, h / 2 - 4); g.globalAlpha = 1; } }, rep);
+const stoneTex = rep => tex(256, 256, (g, w, h) => { g.fillStyle = '#5d5f62'; g.fillRect(0, 0, w, h); for (let i = 0; i < 1500; i++) { g.fillStyle = `rgba(${rnd() > .5 ? 255 : 0},${rnd() > .5 ? 255 : 0},255,${rnd() * 0.05})`; g.fillRect(rnd() * w, rnd() * h, 2, 2); } }, rep);
+const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, ...o });
+const mat = {
+  wall: M('#efece6'), wallWarm: M('#e7dfd2'), facade: M('#f4f2ee'), dark: M('#2d3135', { roughness: 0.5, metalness: 0.4 }),
+  wood: M('#ffffff', { map: woodTex([1, 1]), roughness: 0.6 }), floorWood: M('#ffffff', { map: woodTex([3, 6]), roughness: 0.55 }),
+  tile: M('#ffffff', { map: tileTex([8, 8]), roughness: 0.35 }), stone: M('#ffffff', { map: stoneTex([4, 4]), roughness: 0.9 }),
+  road: M('#3b3e42', { roughness: 0.95 }), walk: M('#9c958b'), grass: M('#5f7f45'), ceiling: M('#f6f5f2'),
+  glass: new THREE.MeshStandardMaterial({ color: '#9fc4d8', transparent: true, opacity: 0.22, roughness: 0.05, metalness: 0.1, depthWrite: false }),
+  sofa: M('#8a8378', { roughness: 1 }), fabric: M('#c9c1b3', { roughness: 1 }), cushion: M('#5c6b73', { roughness: 1 }),
+  counter: M('#f2f0eb', { roughness: 0.25 }), cabinet: M('#41505a', { roughness: 0.6 }), black: M('#1d1f21', { roughness: 0.4 }),
+  bed: M('#e9e4da', { roughness: 1 }), plant: M('#3f6b3a'), pot: M('#b8aa95'), neighbor1: M('#c9b9a0'), neighbor2: M('#a9b7bd'), rail: M('#3a3f44', { metalness: 0.6, roughness: 0.4 }),
+  lampOn: new THREE.MeshStandardMaterial({ color: '#fff3d6', emissive: '#ffd9a0', emissiveIntensity: 2 }),
+};
+const box = (w, h, d, m, x, y, z, cast = true) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x + w / 2, y + h / 2, z - d / 2); o.castShadow = cast; o.receiveShadow = true; scene.add(o); return o; };
+// box theo tọa độ góc: x0..x1, y0..y1, z1(trước)..z0(sau)  (trục z âm đi vào trong nhà)
+const B = (x0, x1, y0, y1, zf, zb, m, cast = true) => box(x1 - x0, y1 - y0, zf - zb, m, x0, y0, zf, cast);
+
+const FL2 = 3.75, TOP = 7.3, D = 16;
+// ---------- Bối cảnh ----------
+B(-30, 35, -0.3, 0, 12, -40, mat.road, false);
+B(-30, 35, 0, 0.15, 3.2, 0, mat.walk, false);
+B(-30, 35, -0.02, 0.0, 12, 3.2, mat.road, false);
+for (let i = -6; i < 8; i++) B(i * 4, i * 4 + 2, 0.001, 0.004, 8.2, 7.9, M('#e8e6df'), false);
+// Nhà lân cận (khối đơn giản)
+B(-5.2, -0.02, 0, 10.6, 0, -D, mat.neighbor1); B(-5.2, -0.02, 2.8, 3.0, 1.2, 0, mat.dark);
+B(5.02, 10.2, 0, 8.4, 0, -D, mat.neighbor2); B(5.02, 10.2, 3.2, 3.4, 1.0, 0, mat.dark);
+for (const x of [-4.6, -2.6]) for (const y of [4.2, 7.3]) B(x, x + 1.4, y, y + 1.6, 0.01, -0.01, mat.glass, false);
+for (const x of [5.8, 7.9]) for (const y of [4.6]) B(x, x + 1.5, y, y + 1.8, 0.01, -0.01, mat.glass, false);
+// Cây và đèn đường
+const tree = (x, z) => { B(x - 0.12, x + 0.12, 0, 2.6, z + 0.12, z - 0.12, mat.wood); const c = new THREE.Mesh(new THREE.SphereGeometry(1.5, 20, 14), mat.plant); c.position.set(x, 3.6, z); c.castShadow = true; scene.add(c); };
+tree(-1.6, 2.2); tree(7.6, 2.4);
+B(6.2, 6.3, 0, 5.2, 2.7, 2.6, mat.dark); B(5.6, 6.3, 5.1, 5.2, 2.7, 2.6, mat.dark);
+
+// ---------- Nhà: tường, sàn ----------
+B(-0.02, 0.2, 0, TOP, 0, -D, mat.wall); B(4.8, 5.02, 0, TOP, 0, -D, mat.wall);      // tường biên
+B(0.2, 4.8, 0, TOP, -D + 0.2, -D, mat.wallWarm);                                    // tường sau
+B(0.2, 4.8, 0.0, 0.15, 0, -D + 0.2, mat.floorWood, false);                         // sàn trệt (gỗ)
+B(0.2, 3.9, 0.151, 0.152, -10.2, -D + 0.2, mat.tile, false);                       // gạch bếp
+// sàn lầu 1 có lỗ cầu thang (x 3.9..4.8, z -6..-11)
+B(0.2, 4.8, FL2 - 0.25, FL2, 0, -6.0, mat.floorWood); B(0.2, 3.9, FL2 - 0.25, FL2, -6.0, -11.0, mat.floorWood); B(0.2, 4.8, FL2 - 0.25, FL2, -11.0, -D + 0.2, mat.floorWood);
+// trần tầng trệt chừa lỗ cầu thang (trước đây trần liền làm camera lên thang xuyên qua trần — QC phát hiện)
+B(0.2, 4.8, FL2 - 0.3, FL2 - 0.25, 0, -6.0, mat.ceiling, false); B(0.2, 3.9, FL2 - 0.3, FL2 - 0.25, -6.0, -11.0, mat.ceiling, false); B(0.2, 4.8, FL2 - 0.3, FL2 - 0.25, -11.0, -D + 0.2, mat.ceiling, false);
+B(0.2, 4.8, TOP - 0.35, TOP - 0.3, 0.0, -D + 0.2, mat.ceiling, false); B(0, 5, TOP - 0.3, TOP, 1.25, -D, mat.facade); // mái
+B(0, 5, TOP, TOP + 0.9, 1.25, 1.05, mat.facade);
+// ---------- Mặt tiền ----------
+// tầng trệt: khung cửa chính rộng (x 0.7..3.1, cao 2.7), cửa đã mở; ô kính cố định x 3.3..4.6
+B(0.2, 0.7, 0.15, 3.3, 0, -0.25, mat.facade); B(3.1, 3.3, 0.15, 3.3, 0, -0.25, mat.facade); B(4.6, 4.8, 0.15, 3.3, 0, -0.25, mat.facade);
+B(0.2, 4.8, 2.85, 3.5, 0, -0.25, mat.facade);
+B(3.3, 4.6, 0.15, 0.6, 0, -0.25, mat.facade); B(3.3, 4.6, 0.6, 2.85, -0.1, -0.12, mat.glass, false);
+B(0.7, 3.1, 2.75, 2.85, -0.05, -0.2, mat.dark); B(0.7, 0.78, 0.15, 2.85, -0.05, -0.2, mat.dark); B(3.02, 3.1, 0.15, 2.85, -0.05, -0.2, mat.dark);
+{ // 2 cánh cửa kính mở vào trong 70°
+  const leaf = (hx, s) => { const g = new THREE.Group(); const f = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.6, 0.05), mat.dark); f.position.set(s * 0.575, 1.3 + 0.15, 0); g.add(f); const gl = new THREE.Mesh(new THREE.BoxGeometry(1.0, 2.4, 0.052), mat.glass); gl.position.set(s * 0.575, 1.3 + 0.15, 0); g.add(gl); f.material = mat.wood; g.position.set(hx, 0, -0.18); g.rotation.y = -s * 1.2; scene.add(g); };
+  leaf(0.78, 1); leaf(3.02, -1);
+}
+B(0.2, 4.8, 0, 0.15, 1.6, 0, mat.stone, false); // bậc thềm
+// lầu 1: ban công đua 1.2 m, cửa kính trượt, lam gỗ đứng
+B(0.2, 4.8, FL2 - 0.25, FL2, 1.25, 0, mat.facade);
+B(0.2, 4.8, FL2, FL2 + 1.05, 1.25, 1.2, mat.glass, false); B(0.2, 4.8, FL2 + 1.03, FL2 + 1.08, 1.27, 1.18, mat.rail);
+B(0.2, 0.5, FL2, TOP - 0.3, 0, -0.25, mat.facade); B(4.5, 4.8, FL2, TOP - 0.3, 0, -0.25, mat.facade); B(0.5, 4.5, FL2 + 2.8, TOP - 0.3, 0, -0.25, mat.facade);
+B(0.5, 4.5, FL2, FL2 + 2.8, -0.1, -0.12, mat.glass, false);
+for (let i = 0; i < 4; i++) B(0.5 + i * 1.333, 0.55 + i * 1.333, FL2, FL2 + 2.8, -0.05, -0.15, mat.dark);
+for (let i = 0; i < 14; i++) B(0.25 + i * 0.33, 0.33 + i * 0.33, FL2 + 1.6, TOP + 0.6, 1.25, 1.1, mat.wood);
+B(0.2, 4.8, FL2 + 1.55, FL2 + 1.6, 1.25, 1.05, mat.dark);
+// chậu cây trước nhà
+for (const x of [0.35, 4.25]) { B(x, x + 0.4, 0.15, 0.75, 0.9, 0.5, mat.pot); const c = new THREE.Mesh(new THREE.SphereGeometry(0.38, 14, 10), mat.plant); c.position.set(x + 0.2, 1.05, 0.7); c.castShadow = true; scene.add(c); }
+
+// ---------- Tầng trệt: phòng khách (z 0..-6), cầu thang (x 3.9..4.8, z -6..-11), bếp + ăn (z -6.5..-15.8) ----------
+// sofa chữ L + bàn trà + kệ TV
+B(0.25, 0.95, 0.15, 0.6, -1.6, -4.6, mat.sofa); B(0.25, 0.4, 0.15, 1.05, -1.6, -4.6, mat.sofa); B(0.25, 2.4, 0.15, 0.6, -4.6, -5.3, mat.sofa); B(0.25, 2.4, 0.15, 1.05, -5.1, -5.3, mat.sofa);
+for (const z of [-2.0, -2.9, -3.8]) B(0.42, 0.62, 0.6, 0.95, z, z - 0.5, mat.cushion);
+B(1.4, 2.4, 0.15, 0.55, -2.4, -3.8, mat.wood); B(1.3, 2.5, 0.0, 0.0, -1.8, -4.4, mat.fabric, false);
+B(4.45, 4.8, 0.15, 0.6, -1.2, -4.6, mat.cabinet); B(4.75, 4.79, 1.2, 2.0, -1.9, -3.7, mat.black);
+// đèn trần (hình) + đèn sàn
+for (const [x, z] of [[1.5, -1.8], [1.5, -4.2], [3.2, -3.0], [2.2, -8.5], [1.8, -12.5], [2.4, -14.5], [2.0, FL2 > 0 ? -3 : 0]]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.02, 16), mat.lampOn); l.position.set(x, FL2 - 0.31, z); scene.add(l); }
+// cầu thang thẳng 21 bậc dọc tường phải
+const STEPS = 21, RISE = FL2 / STEPS, RUN = 5.0 / STEPS;
+for (let i = 0; i < STEPS; i++) { B(3.95, 4.8, i * RISE, (i + 1) * RISE, -6.0 - i * RUN, -6.0 - (i + 1) * RUN - 0.02, mat.wood); B(3.95, 4.8, 0, i * RISE, -6.0 - i * RUN, -6.0 - (i + 1) * RUN, mat.wall); }
+for (let i = 0; i <= STEPS; i += 3) B(3.92, 3.95, i * RISE, i * RISE + 1.0, -6.0 - i * RUN, -6.04 - i * RUN, mat.rail);
+{ const len = Math.hypot(5.0, FL2), rail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, len), mat.rail); rail.position.set(3.935, FL2 / 2 + 0.95, -8.5); rail.rotation.x = Math.atan2(FL2, 5.0); scene.add(rail); }
+B(3.9, 4.8, 0, FL2, -11.0, -11.2, mat.wall); // vách dưới chiếu nghỉ
+// bàn ăn
+B(0.9, 2.5, 0.85, 0.9, -7.6, -8.8, mat.wood); for (const [x, z] of [[1.0, -7.7], [2.35, -7.7], [1.0, -8.65], [2.35, -8.65]]) B(x, x + 0.05, 0.15, 0.85, z, z - 0.05, mat.black);
+for (const [x, z] of [[1.05, -7.1], [1.95, -7.1], [1.05, -8.95], [1.95, -8.95]]) { B(x, x + 0.45, 0.15, 0.6, z, z - 0.45, mat.fabric); B(x, x + 0.45, 0.6, 1.0, z - (z > -8 ? 0 : 0.4), z - (z > -8 ? 0.05 : 0.45), mat.fabric); }
+// bếp: tủ dưới chữ L, tủ trên, đảo bếp
+B(0.2, 3.9, 0.15, 0.95, -D + 0.85, -D + 0.2, mat.cabinet); B(0.2, 3.9, 0.95, 1.0, -D + 0.9, -D + 0.2, mat.counter);
+B(0.2, 0.85, 0.15, 0.95, -12.0, -D + 0.85, mat.cabinet); B(0.2, 0.9, 0.95, 1.0, -12.0, -D + 0.85, mat.counter);
+B(0.2, 3.9, 1.6, 2.4, -D + 0.55, -D + 0.2, mat.cabinet); B(0.2, 3.9, 1.0, 1.6, -D + 0.22, -D + 0.2, M('#c8c3b8', { roughness: 0.2 }));
+B(1.6, 3.2, 0.15, 0.95, -11.8, -12.8, mat.wood); B(1.55, 3.25, 0.95, 1.0, -11.75, -12.85, mat.counter);
+B(2.9, 3.1, 1.0, 1.25, -D + 0.6, -D + 0.4, mat.black);
+B(3.9, 4.8, 0.15, 2.4, -11.2, -D + 0.2, mat.wallWarm); // kho dưới thang / vệ sinh
+// giếng trời phía sau (lấy sáng)
+B(0.2, 3.9, TOP - 0.31, TOP - 0.29, -13.5, -15.0, mat.glass, false);
+
+// ---------- Lầu 1: phòng ngủ trước (z 0..-6.2), hành lang x 2.8..3.9 dọc lỗ thang ----------
+B(0.2, 2.9, FL2, TOP - 0.3, -6.2, -6.35, mat.wall); B(3.8, 3.9, FL2, TOP - 0.3, -6.2, -6.35, mat.wall); B(2.9, 3.8, FL2 + 2.3, TOP - 0.3, -6.2, -6.35, mat.wall);
+B(3.9, 4.8, FL2, TOP - 0.3, -5.95, -6.05, mat.wall);
+// lan can lỗ thang tầng trên
+B(3.88, 3.92, FL2, FL2 + 1.0, -6.05, -11.0, mat.rail); B(3.86, 3.94, FL2 + 0.98, FL2 + 1.03, -6.05, -11.0, mat.rail);
+for (let z = -6.1; z > -11; z -= 0.12) B(3.89, 3.91, FL2, FL2 + 1.0, z, z - 0.02, mat.rail);
+// giường + tủ đầu giường + tủ áo
+B(0.2, 2.2, FL2, FL2 + 0.45, -2.2, -4.2, mat.wood); B(0.25, 2.15, FL2 + 0.45, FL2 + 0.65, -2.25, -4.15, mat.bed);
+B(0.2, 0.28, FL2, FL2 + 1.25, -2.0, -4.4, mat.wood); B(0.3, 0.75, FL2 + 0.65, FL2 + 0.8, -2.3, -2.75, mat.fabric); B(0.3, 0.75, FL2 + 0.65, FL2 + 0.8, -3.65, -4.1, mat.fabric);
+B(1.2, 2.15, FL2 + 0.66, FL2 + 0.7, -2.25, -4.15, mat.cushion);
+B(0.2, 0.7, FL2, FL2 + 0.5, -1.5, -1.95, mat.wood); B(0.2, 0.7, FL2, FL2 + 0.5, -4.45, -4.9, mat.wood);
+B(3.4, 3.8, FL2, FL2 + 2.4, -1.0, -5.8, mat.cabinet);
+B(1.6, 3.0, FL2, FL2 + 0.01, -2.0, -4.5, mat.fabric, false);
+for (const [x, z] of [[1.5, -2.5], [1.5, -4.2]]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.02, 16), mat.lampOn); l.position.set(x, TOP - 0.36, z); scene.add(l); }
+
+// ---------- Ánh sáng (ngày / đêm nội suy được) ----------
+const hemi = new THREE.HemisphereLight('#cfe2ff', '#8a7f70', 0.9); scene.add(hemi);
+const sun = new THREE.DirectionalLight('#fff2df', 3.2); sun.position.set(-12, 22, 14); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 70 }); sun.shadow.bias = -0.0004; sun.target.position.set(2.5, 0, -6); scene.add(sun, sun.target);
+const indoor = [];
+for (const [x, y, z, i] of [[2.0, 3.0, -2.5, 6], [2.0, 3.0, -8.5, 6], [2.0, 3.0, -13.5, 6], [4.3, 3.2, -8.0, 3], [2.2, 6.6, -3.0, 5], [3.3, 6.6, -9.0, 3], [4.3, 6.6, -12.0, 3]]) { const l = new THREE.PointLight('#ffd9a8', i, 9, 1.6); l.position.set(x, y, z); scene.add(l); indoor.push([l, i]); }
+const facadeL = []; for (const [x, y] of [[0.45, 2.9], [4.55, 2.9], [0.6, FL2 + 2.85], [4.4, FL2 + 2.85]]) { const l = new THREE.SpotLight('#ffc98a', 0, 6, 0.5, 0.6, 1.5); l.position.set(x, y, 0.05); l.target.position.set(x, 0, 0.3); scene.add(l, l.target); facadeL.push(l); }
+const skyDay = new THREE.Color('#b9d3ea'), skyNight = new THREE.Color('#0c1424');
+// n: 0 = ban ngày, 1 = ban đêm (cùng camera, cùng hình học)
+window.setNight = n => {
+  sun.intensity = 3.2 * (1 - n) + 0.05 * n; hemi.intensity = 0.9 * (1 - n) + 0.12 * n;
+  hemi.color.set('#cfe2ff').lerp(new THREE.Color('#33476b'), n);
+  scene.background = skyDay.clone().lerp(skyNight, n);
+  indoor.forEach(([l, i]) => { l.intensity = i * (1 + 1.6 * n); });
+  facadeL.forEach(l => { l.intensity = 14 * n; });
+  mat.lampOn.emissiveIntensity = 2 + 4 * n;
+  renderer.toneMappingExposure = 1.0 + 0.35 * n;
+};
+window.setNight(0);
+// Camera: vị trí + điểm nhìn, FOV
+window.shot = (p, t, fov = 62) => { camera.fov = fov; camera.updateProjectionMatrix(); camera.position.set(...p); camera.lookAt(...t); renderer.render(scene, camera); return true; };
+window.frame = () => renderer.domElement.toDataURL('image/png');
+window.ready = true;
+</script></body></html>

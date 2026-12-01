@@ -1,0 +1,25 @@
+{
+  "projectId": "<id dự án trong app (S.projects[].id)>",
+  "name": "<tên công trình>",
+  "type": "nha-pho | nha-pho-2-mat-tien | nha-hem | biet-thu | cai-tao",
+  "site": { "frontWidth_m": null, "depth_m": null, "orientation": "<hướng mặt tiền, VD Đông Nam>", "context": "<hẻm 4 m / mặt tiền đường…>" },
+  "floors": [
+    { "id": "GF", "name": "Tầng trệt", "level_m": 0.0, "clearHeight_m": null },
+    { "id": "F1", "name": "Lầu 1", "level_m": null, "clearHeight_m": null },
+    { "id": "RF", "name": "Tum / sân thượng", "level_m": null }
+  ],
+  "spaces": [ { "id": "GF-living", "floor": "GF", "name": "Phòng khách", "area_m2": null, "source": "<bản vẽ / tờ số>" } ],
+  "variants": [
+    {
+      "id": "PA01", "name": "<tên phương án>", "description": "",
+      "revisions": [ { "id": "PA01-R01", "status": "draft | internal-approved | published | client-confirmed | archived", "createdAt": "", "note": "" } ],
+      "dna": {
+        "massing": { "storeys": null, "tum": false, "roof": "", "balconies": "", "lightwell": "" },
+        "dimensions": {}, "openings": [], "railings": "", "colors": [], "materials": [ { "area": "", "materialId": "<id trong sổ vật liệu>" } ],
+        "facadeDetails": "", "ceilingDetails": "", "interior": {}, "lighting": { "dayTime": "16:00", "nightKelvin": 3000 },
+        "landscape": "", "context": "", "grading": ""
+      }
+    }
+  ],
+  "unknowns": [ "<kích thước / công năng chưa xác nhận — hỏi KTS>" ]
+}

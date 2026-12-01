@@ -1,0 +1,9 @@
+{
+  "projectId": "", "revisionId": "PA01-R01", "title": "Tham quan tự động",
+  "route": [
+    { "scene": "EXT_01", "dwell_s": 2.5, "caption": "Mặt tiền nhìn từ phía đường" },
+    { "transition": "T01" },
+    { "scene": "EXT_02", "dwell_s": 2.5, "caption": "Lối vào chính" }
+  ],
+  "music": null, "notes": "Không tự phát âm thanh"
+}

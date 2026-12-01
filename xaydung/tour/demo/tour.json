@@ -1,0 +1,456 @@
+{
+ "v": 1,
+ "id": "demo-townhouse",
+ "title": "Nhà phố minh họa 5 × 16 m",
+ "illustrative": true,
+ "aspect": [
+  16,
+  9
+ ],
+ "note": "Dữ liệu minh họa dựng từ mô hình 3D đơn giản để thử bộ máy trình diễn — không phải hồ sơ thiết kế công trình thật.",
+ "floors": [
+  {
+   "id": "EXT",
+   "name": "Ngoại thất"
+  },
+  {
+   "id": "GF",
+   "name": "Tầng trệt"
+  },
+  {
+   "id": "F1",
+   "name": "Lầu 1"
+  }
+ ],
+ "guided": [
+  "EXT_01",
+  "EXT_02",
+  "GF_01",
+  "GF_02",
+  "GF_03",
+  "F1_00",
+  "F1_01"
+ ],
+ "scenes": {
+  "EXT_01": {
+   "title": "Toàn cảnh mặt tiền",
+   "floor": "EXT",
+   "room": "street",
+   "still": "EXT_01.webp",
+   "thumb": "EXT_01-thumb.webp",
+   "night": false,
+   "camera": {
+    "p": [
+     -5.5,
+     1.7,
+     15.5
+    ],
+    "t": [
+     2.6,
+     3.6,
+     -1
+    ],
+    "fov": 55
+   },
+   "hotspots": [
+    {
+     "to": "EXT_02",
+     "x": 0.4941,
+     "y": 0.6163,
+     "label": "Lối vào"
+    },
+    {
+     "info": "Lam gỗ đứng che nắng tầng lầu, khung thép sơn tĩnh điện màu xám đen.",
+     "x": 0.5285,
+     "y": 0.3735,
+     "label": "Lam gỗ mặt tiền"
+    }
+   ]
+  },
+  "EXT_02": {
+   "title": "Lối vào chính",
+   "floor": "EXT",
+   "room": "entrance",
+   "still": "EXT_02.webp",
+   "thumb": "EXT_02-thumb.webp",
+   "night": false,
+   "camera": {
+    "p": [
+     1.9,
+     1.6,
+     5.2
+    ],
+    "t": [
+     1.9,
+     2,
+     -3
+    ],
+    "fov": 62
+   },
+   "hotspots": [
+    {
+     "to": "GF_01",
+     "x": 0.5,
+     "y": 0.584,
+     "label": "Vào nhà"
+    },
+    {
+     "info": "Cửa đi 2 cánh mở vào, khung nhôm, kính cường lực; ô kính cố định bên phải.",
+     "x": 0.5846,
+     "y": 0.4976,
+     "label": "Cửa chính"
+    }
+   ],
+   "pair": {
+    "night": "EXT_02N"
+   }
+  },
+  "GF_01": {
+   "title": "Phòng khách",
+   "floor": "GF",
+   "room": "living",
+   "still": "GF_01.webp",
+   "thumb": "GF_01-thumb.webp",
+   "night": false,
+   "camera": {
+    "p": [
+     3.1,
+     1.55,
+     -0.9
+    ],
+    "t": [
+     0.6,
+     0.9,
+     -4.6
+    ],
+    "fov": 66
+   },
+   "hotspots": [
+    {
+     "to": "GF_02",
+     "x": 0.7262,
+     "y": 0.4289,
+     "label": "Phòng ăn – bếp"
+    },
+    {
+     "to": "GF_03",
+     "x": 0.9494,
+     "y": 0.4344,
+     "label": "Cầu thang"
+    },
+    {
+     "info": "Sofa chữ L bọc vải xám ấm, gối tựa xanh than.",
+     "x": 0.5518,
+     "y": 0.5221,
+     "label": "Sofa phòng khách"
+    },
+    {
+     "info": "Sàn gỗ kỹ thuật màu óc chó, lát dọc theo chiều sâu nhà.",
+     "x": 0.5426,
+     "y": 0.9047,
+     "label": "Sàn gỗ"
+    }
+   ]
+  },
+  "GF_02": {
+   "title": "Phòng ăn – bếp",
+   "floor": "GF",
+   "room": "kitchen",
+   "still": "GF_02.webp",
+   "thumb": "GF_02-thumb.webp",
+   "night": false,
+   "camera": {
+    "p": [
+     3.2,
+     1.55,
+     -7.2
+    ],
+    "t": [
+     1.2,
+     0.9,
+     -15
+    ],
+    "fov": 66
+   },
+   "hotspots": [
+    {
+     "info": "Tủ bếp dưới chữ L màu xanh xám, mặt đá trắng; tủ trên cùng màu.",
+     "x": 0.5212,
+     "y": 0.488,
+     "label": "Mặt bếp"
+    },
+    {
+     "info": "Đảo bếp mặt gỗ, viền đá trắng — vừa nấu vừa ăn sáng.",
+     "x": 0.5412,
+     "y": 0.5201,
+     "label": "Đảo bếp"
+    }
+   ]
+  },
+  "GF_03": {
+   "title": "Cầu thang",
+   "floor": "GF",
+   "room": "stair",
+   "still": "GF_03.webp",
+   "thumb": "GF_03-thumb.webp",
+   "night": false,
+   "camera": {
+    "p": [
+     4.35,
+     1.55,
+     -3.9
+    ],
+    "t": [
+     4.35,
+     2.6,
+     -11
+    ],
+    "fov": 66
+   },
+   "hotspots": [
+    {
+     "to": "F1_00",
+     "x": 0.5,
+     "y": 0.5048,
+     "label": "Lên lầu 1"
+    },
+    {
+     "to": "GF_02",
+     "x": 0.3124,
+     "y": 0.7001,
+     "label": "Phòng ăn – bếp"
+    },
+    {
+     "info": "Thang thẳng 21 bậc gỗ, cao bậc ≈ 179 mm, lan can thép sơn đen.",
+     "x": 0.5,
+     "y": 0.8103,
+     "label": "Bậc thang gỗ"
+    }
+   ]
+  },
+  "F1_00": {
+   "title": "Sảnh lầu 1",
+   "floor": "F1",
+   "room": "hall",
+   "still": "F1_00.webp",
+   "thumb": "F1_00-thumb.webp",
+   "night": false,
+   "camera": {
+    "p": [
+     3.35,
+     5.3,
+     -11.9
+    ],
+    "t": [
+     3.35,
+     4.95,
+     -5
+    ],
+    "fov": 66
+   },
+   "hotspots": [
+    {
+     "to": "F1_01",
+     "x": 0.5,
+     "y": 0.525,
+     "label": "Phòng ngủ chính"
+    },
+    {
+     "to": "GF_03",
+     "x": 0.3772,
+     "y": 0.714,
+     "label": "Xuống tầng trệt"
+    }
+   ]
+  },
+  "F1_01": {
+   "title": "Phòng ngủ chính",
+   "floor": "F1",
+   "room": "bedroom",
+   "still": "F1_01.webp",
+   "thumb": "F1_01-thumb.webp",
+   "night": false,
+   "camera": {
+    "p": [
+     3.1,
+     5.3,
+     -5.4
+    ],
+    "t": [
+     0.6,
+     4.35,
+     -2.4
+    ],
+    "fov": 68
+   },
+   "hotspots": [
+    {
+     "info": "Giường 1m8, đầu giường gỗ ốp tường.",
+     "x": 0.507,
+     "y": 0.5458,
+     "label": "Giường ngủ"
+    },
+    {
+     "info": "Cửa kính trượt ra ban công đua 1,2 m, lan can kính.",
+     "x": 0.2063,
+     "y": 0.3105,
+     "label": "Cửa ra ban công"
+    }
+   ]
+  },
+  "EXT_02N": {
+   "title": "Lối vào chính – ban đêm",
+   "floor": "EXT",
+   "room": "entrance",
+   "still": "EXT_02N.webp",
+   "thumb": "EXT_02N-thumb.webp",
+   "night": true,
+   "camera": {
+    "p": [
+     1.9,
+     1.6,
+     5.2
+    ],
+    "t": [
+     1.9,
+     2,
+     -3
+    ],
+    "fov": 62
+   },
+   "hotspots": [
+    {
+     "to": "GF_01",
+     "x": 0.5,
+     "y": 0.584,
+     "label": "Vào nhà"
+    }
+   ],
+   "pair": {
+    "day": "EXT_02"
+   }
+  }
+ },
+ "transitions": [
+  {
+   "id": "T01",
+   "from": "EXT_01",
+   "to": "EXT_02",
+   "kind": "Exterior Approach",
+   "dur": 5,
+   "src": {
+    "mp4": "T01.mp4",
+    "webm": "T01.webm"
+   },
+   "rev": {
+    "mp4": "T01r.mp4",
+    "webm": "T01r.webm"
+   }
+  },
+  {
+   "id": "T02",
+   "from": "EXT_02",
+   "to": "GF_01",
+   "kind": "Entrance Transition",
+   "dur": 5,
+   "src": {
+    "mp4": "T02.mp4",
+    "webm": "T02.webm"
+   },
+   "rev": {
+    "mp4": "T02r.mp4",
+    "webm": "T02r.webm"
+   }
+  },
+  {
+   "id": "T03",
+   "from": "GF_01",
+   "to": "GF_02",
+   "kind": "Interior Walkthrough",
+   "dur": 4.5,
+   "src": {
+    "mp4": "T03.mp4",
+    "webm": "T03.webm"
+   },
+   "rev": {
+    "mp4": "T03r.mp4",
+    "webm": "T03r.webm"
+   }
+  },
+  {
+   "id": "T04",
+   "from": "GF_01",
+   "to": "GF_03",
+   "kind": "Interior Walkthrough",
+   "dur": 3.5,
+   "src": {
+    "mp4": "T04.mp4",
+    "webm": "T04.webm"
+   },
+   "rev": {
+    "mp4": "T04r.mp4",
+    "webm": "T04r.webm"
+   }
+  },
+  {
+   "id": "T05",
+   "from": "GF_02",
+   "to": "GF_03",
+   "kind": "Interior Walkthrough",
+   "dur": 4.5,
+   "src": {
+    "mp4": "T05.mp4",
+    "webm": "T05.webm"
+   },
+   "rev": {
+    "mp4": "T05r.mp4",
+    "webm": "T05r.webm"
+   }
+  },
+  {
+   "id": "T06",
+   "from": "GF_03",
+   "to": "F1_00",
+   "kind": "Staircase Transition",
+   "dur": 6,
+   "src": {
+    "mp4": "T06.mp4",
+    "webm": "T06.webm"
+   },
+   "rev": {
+    "mp4": "T06r.mp4",
+    "webm": "T06r.webm"
+   }
+  },
+  {
+   "id": "T07",
+   "from": "F1_00",
+   "to": "F1_01",
+   "kind": "Room Entry",
+   "dur": 4.5,
+   "src": {
+    "mp4": "T07.mp4",
+    "webm": "T07.webm"
+   },
+   "rev": {
+    "mp4": "T07r.mp4",
+    "webm": "T07r.webm"
+   }
+  },
+  {
+   "id": "T08",
+   "from": "EXT_02",
+   "to": "EXT_02N",
+   "kind": "Day-to-Night",
+   "dur": 4,
+   "src": {
+    "mp4": "T08.mp4",
+    "webm": "T08.webm"
+   },
+   "rev": {
+    "mp4": "T08r.mp4",
+    "webm": "T08r.webm"
+   }
+  }
+ ]
+}

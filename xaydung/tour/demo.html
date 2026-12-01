@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0f151c">
+<title>Trình diễn kiến trúc – bản thử</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="tour.css">
+<style>html, body { margin: 0; height: 100%; background: #0f151c; } #tour { position: fixed; inset: 0; height: 100dvh; }</style>
+</head>
+<body>
+<div id="tour" role="application" aria-label="Tham quan ngôi nhà"></div>
+<script src="tour-graph.js"></script>
+<script src="tour-player.js"></script>
+<script>
+// Bản thử Cinematic Tour với DỮ LIỆU MINH HỌA (mô hình 3D đơn giản) — không phải hồ sơ công trình thật.
+(async () => {
+  const el = document.getElementById('tour'), base = new URLSearchParams(location.search).get('base') || 'demo/';
+  try {
+    const m = await (await fetch(base + 'tour.json', { cache: 'no-cache' })).json();
+    const q = new URLSearchParams(location.search);
+    window.tour = new TourPlayer(el, m, { base, start: q.get('scene') || undefined, format: q.get('fmt') || undefined, reducedMotion: q.has('still') });
+    await window.tour.start();
+  } catch (e) { el.innerHTML = '<p style="color:#f4f2ed;padding:24px;font-family:system-ui">Không tải được bản trình diễn. Kiểm tra kết nối mạng rồi tải lại trang.</p>'; }
+})();
+</script>
+</body>
+</html>
