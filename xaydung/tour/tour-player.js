@@ -36,7 +36,7 @@
         </div>
         <div class="hnt-load" hidden><i></i></div>
         <header class="hnt-top"><div class="hnt-brand"><b>HỮU NHÂN</b><span>${esc(m.title || '')}</span></div>
-          ${m.illustrative ? '<span class="hnt-badge" title="' + esc(m.note || '') + '">Dữ liệu minh họa</span>' : ''}</header>
+          ${m.illustrative || m.badge ? '<span class="hnt-badge" title="' + esc(m.note || '') + '">' + esc(m.badge || 'Dữ liệu minh họa') + '</span>' : ''}</header>
         <div class="hnt-cap"><small class="hnt-floor"></small><h2 class="hnt-title"></h2></div>
         <nav class="hnt-bar">
           <button type="button" class="hnt-btn" data-a="back" aria-label="Quay lại" title="Quay lại">‹</button>
@@ -174,7 +174,7 @@
       // Tải trước tối đa 2 đoạn đi ra từ scene hiện tại; ưu tiên đoạn theo tuyến tham quan tự động
       const es = this.g.edges(id), gi = (this.m.guided || []).indexOf(id), nextG = gi >= 0 ? this.m.guided[gi + 1] : null;
       es.sort((a, b) => (b.to === nextG) - (a.to === nextG) || a.reverse - b.reverse);
-      es.slice(0, 2).forEach(e => this.video(e.clip));
+      es.filter(e => e.clip).slice(0, 2).forEach(e => this.video(e.clip));
     }
 
     // ---------- Điều hướng ----------
@@ -191,7 +191,7 @@
         for (let i = 0; i < path.length; i++) {
           if (tok !== this.tok) return false;
           if (this.skipAll) { await this.setStill(target, true); this.cur = target; break; }
-          if (path[i + 1]) this.video(path[i + 1].clip); // đoạn kế tiếp tải song song (double buffer)
+          if (path[i + 1] && path[i + 1].clip) this.video(path[i + 1].clip); // đoạn kế tiếp tải song song (double buffer)
           await this.playEdge(path[i], tok);
           this.setState(S.COMPLETED, path[i].tr.id);
         }
@@ -206,6 +206,7 @@
       const from = this.m.scenes[e.from], to = this.m.scenes[e.to];
       this.hs.classList.add('hide');
       if (this.reduced) { this.setState(S.PLAYING, e.tr.id + ' (giảm chuyển động)'); await this.setStill(e.to, true); this.cur = e.to; return; }
+      if (!e.clip) { this.setState(S.PLAYING, e.tr.id + ' (chưa có video)'); await this.setStill(e.to, true); this.cur = e.to; return; }
       this.setState(S.PRELOADING, e.tr.id + (e.reverse ? ' ←' : ''));
       const v = this.video(e.clip);
       this.loading(true);

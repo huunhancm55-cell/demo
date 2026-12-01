@@ -9,6 +9,8 @@
       for (const id of Object.keys(manifest.scenes)) this.adj.set(id, []);
       for (const tr of manifest.transitions || []) {
         if (!manifest.scenes[tr.from] || !manifest.scenes[tr.to]) continue;
+        // Cạnh chưa có video (đang chờ dựng): vẫn đi được hai chiều, trình phát chuyển ảnh mờ dần và ghi rõ là tạm
+        if (!tr.src) { this.adj.get(tr.from).push({ from: tr.from, to: tr.to, clip: null, dur: 0, tr, reverse: false, pending: true }); this.adj.get(tr.to).push({ from: tr.to, to: tr.from, clip: null, dur: 0, tr, reverse: true, pending: true }); continue; }
         this.adj.get(tr.from).push({ from: tr.from, to: tr.to, clip: tr.src, dur: tr.dur, tr, reverse: false });
         if (tr.rev) this.adj.get(tr.to).push({ from: tr.to, to: tr.from, clip: tr.rev, dur: tr.dur, tr, reverse: true });
       }
