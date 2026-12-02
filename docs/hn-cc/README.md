@@ -1,7 +1,7 @@
 # HN COST CONTROL v1.0 — Tài chính & chi phí công trình
 
 Nhánh phát triển: `feature/hn-cost-control` · Mốc ổn định trước nâng cấp: `backup/stable-2026-12-02` (= `main` d97aa46)
-Trạng thái: **Giai đoạn 0 + Giai đoạn 1 (MVP) xong, đã kiểm thử trên môi trường thử nghiệm.** Chưa đưa lên production.
+Trạng thái: **GĐ 0 + 1 đã lên app (PR #32, cờ tắt mặc định).** GĐ 2.1–2.4 (chấm công, lương tuần, giám sát chấm công) xong + kiểm thử, chờ merge. Kế hoạch: `PHASE2_PLAN.md`.
 Cờ tính năng: `enableCostControl` (Cài đặt → Tính năng thử nghiệm → "Tài chính & chi phí"), **mặc định tắt**.
 
 ---
@@ -39,7 +39,13 @@ Không thêm loại bản ghi đồng bộ mới → **không cần migration m�
 | AuditLogs | `hist[]` trên phiếu đã xác nhận, `void{at, reason}`, `revs[]`, `overLog[]` | Phiếu đã xác nhận không xóa cứng |
 | Chi phí quản lý chung công ty | `S.costs` với `projectId: '__co'` | Theo dõi riêng, không tự phân bổ |
 
-Chưa làm (Giai đoạn 2): Workers, Attendance (chấm công), phiếu đề nghị vật tư dạng dữ liệu.
+| Workers (GĐ 2) | **loại bản ghi mới `workers`**: tên, tổ, `inSub` (thuộc tổ khoán), `projects[]` — không có tiền | Giám sát đọc được người thuộc công trình được giao; chỉ thêm mới, không sửa |
+| Đơn giá công (GĐ 2) | `S.settings.fin.rates[workerId] = [{from, day}]` | Cài đặt: chỉ chủ thầu đọc. Đơn giá đầu tiên áp dụng mọi ngày; đổi giá chọn ngày áp dụng |
+| Attendance (GĐ 2) | **loại bản ghi mới `attend`**, mã cố định `att_<ngày>_<công trình>_<người>`: `u` day/half/hour/off, `h`, `ot`, `by`, `ok` | Chủ thầu chấm = xác nhận luôn; giám sát chấm → chủ thầu "Xác nhận bảng công tuần" mới tính chi phí |
+| Lương (GĐ 2) | bản ghi `pay` đối trừ `w:<người>@<công trình>` (mỗi công trình một bản ghi) | Ứng lương = trả trước; trả lương = đối trừ nợ lương; không thêm chi phí |
+
+Hai loại bản ghi mới: máy dùng bản cũ bỏ qua; giám sát chỉ đồng bộ khi máy chủ đã chạy `supabase/attend.sql`, đẩy riêng nên máy chủ từ chối cũng không ảnh hưởng tiến độ / nhật ký.
+Chưa làm (GĐ 2.5–2.7): phiếu đề nghị vật tư dạng dữ liệu, tạm ứng công trường, đối chiếu nghiệm thu – thanh toán.
 
 ## 3. Bộ máy tính (`finCalc(pid)` trong `xaydung/finance.js`)
 
@@ -94,8 +100,8 @@ Vượt ngân sách **không khóa**: chủ thầu ghi lý do, lưu `overLog`.
 
 ## 7. Hạn chế và việc còn lại
 
-**Giai đoạn 2 (tự động hóa) — chưa làm**
-- Danh sách công nhân, chấm công ngày / nửa ngày / giờ, tăng ca, ứng lương, tổng hợp lương tuần / tháng, cảnh báo trùng giờ.
+**Giai đoạn 2 (tự động hóa) — đã làm 2.1–2.4** (công nhân, chấm công ngày / nửa ngày / giờ + tăng ca, xác nhận tuần, lương tuần, ứng / trả lương, tổ khoán không tính tiền công, cảnh báo > 12 giờ / ngày, giám sát chấm công). Còn lại:
+- Tổng hợp lương theo tháng (hiện theo tuần); in bảng lương.
 - Phiếu đề nghị cấp vật tư dạng dữ liệu (Đề nghị → Duyệt → Đặt hàng), điều chuyển vật tư giữa công trình, trả hàng, hao hụt, định mức (cảnh báo 6). Hiện đặt hàng / tồn / đã dùng làm trên phiếu chi phí; chưa tách dùng một phần.
 - Tạm ứng công trường cho giám sát và quyết toán (cảnh báo 10); số dư tiền mặt / ngân hàng đầu kỳ.
 - Phân bổ chi phí quản lý chung công ty vào công trình (hiện theo dõi riêng, trừ ở lợi nhuận toàn công ty).
@@ -112,6 +118,13 @@ Vượt ngân sách **không khóa**: chủ thầu ghi lý do, lưu `overLog`.
 - Một khoản chi chỉ có 1 tình trạng (đặt / tồn / dùng), chưa ghi dùng một phần.
 - Trên máy chủ giả lập không có cập nhật tức thì; máy thật dùng kênh realtime của Supabase như các dữ liệu khác.
 
+## 5b. Bật giám sát chấm công (một lần, sau khi merge GĐ 2)
+1. supabase.com → mở project của app → **SQL Editor** → **New query**.
+2. Mở file `supabase/attend.sql` trên GitHub → nút **Copy raw file** → dán vào ô SQL → **Run**. Báo "Success" là xong. Chạy lại không sao.
+3. Giám sát mở app, kéo làm mới → ở thẻ công trình được giao có nút **👷 Chấm công**.
+4. Gỡ (tắt chấm công của giám sát, dữ liệu giữ nguyên): chạy 4 dòng ở cuối file (bỏ dấu `--`).
+Chưa chạy SQL: giám sát không thấy nút chấm công, mọi thứ khác như cũ; chủ thầu vẫn tự chấm công được.
+
 ## 8. Tệp thay đổi
 
 | Tệp | Thay đổi |
@@ -122,4 +135,7 @@ Vượt ngân sách **không khóa**: chủ thầu ghi lý do, lưu `overLog`.
 | `xaydung/index.html` | +1 thẻ script |
 | `xaydung/style.css` | Thêm khối `.fin-*` |
 | `xaydung/sw.js` | CACHE `qlxd-v38`, thêm `finance.js` |
+| `xaydung/attend.js` | **Mới (GĐ 2)** — công nhân, đơn giá, chấm công (chủ thầu + giám sát), lương tuần, ứng / trả lương |
+| `xaydung/sync.js` (GĐ 2) | +2 loại bản ghi `attend`, `workers`; giám sát đồng bộ 2 loại này khi máy chủ cho phép (hỏi hàm `hn_attend_on`), đẩy riêng, chỉ thêm công nhân mới |
+| `supabase/attend.sql` (GĐ 2) | **Mới** — quyền giám sát chấm công (chỉ thêm quyền, có lệnh gỡ) |
 | `docs/hn-cc/` | Tài liệu này, báo cáo kiểm thử, kịch bản kiểm thử |

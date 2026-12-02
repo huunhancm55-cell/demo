@@ -4,7 +4,9 @@
    - Máy nào cũng lưu đầy đủ dữ liệu cục bộ (chạy được khi mất mạng); có mạng thì đẩy thay đổi lên và kéo thay đổi về.
    - Ảnh nhật ký và tệp hồ sơ nằm trong kho lưu trữ `files` (p/<id> là ảnh, f/<id> là tệp). */
 const Sync = (() => {
-  const KINDS = ['projects', 'quotes', 'logs', 'costs', 'docs', 'tasks', 'changes', 'materials'];
+  const KINDS = ['projects', 'quotes', 'logs', 'costs', 'docs', 'tasks', 'changes', 'materials', 'attend', 'workers'];
+  // Chấm công (attend) + danh sách công nhân (workers, không có tiền): giám sát đồng bộ được khi máy chủ đã chạy supabase/attend.sql
+  const SOFT = ['attend', 'workers'];
   const LIB = 'vendor/supabase-js-2.118.0.js';
   const BUCKET = 'files';
   const PAGE = 1000;
@@ -30,6 +32,8 @@ const Sync = (() => {
   const crewOk = r => crewPids().has(r.projectId);
   // Giám sát được lưu Biên bản nghiệm thu vào Hồ sơ của công trình được giao (máy chủ chặn loại hồ sơ khác)
   const supDoc = r => st.me?.role === 'supervisor' && r && r.type === 'Biên bản nghiệm thu' && crewOk(r);
+  const supAtt = () => st.me?.role === 'supervisor' && !!st.me.attend;
+  const workerOk = w => (w.projects || []).some(id => crewPids().has(id));
 
   function loadScript(src) {
     return new Promise((res, rej) => {
@@ -48,6 +52,7 @@ const Sync = (() => {
     if (crew()) {
       for (const k of ['projects', 'tasks', 'logs']) for (const r of S[k]) m.set(r.id, [k, r]);
       for (const r of S.docs) if (supDoc(r)) m.set(r.id, ['docs', r]);
+      if (supAtt()) { for (const r of S.attend || []) if (crewOk(r)) m.set(r.id, ['attend', r]); for (const r of S.workers || []) if (workerOk(r)) m.set(r.id, ['workers', r]); }
       return m;
     }
     for (const k of KINDS) for (const r of S[k]) m.set(r.id, [k, r]);
@@ -58,11 +63,12 @@ const Sync = (() => {
     const cur = current(), up = [], del = [];
     const c = crew();
     for (const [id, [k, r]] of cur) {
-      if (c && (k === 'projects' || !crewOk(r) || (k === 'docs' && !supDoc(r)))) continue; // đội thợ không sửa công trình, không ghi ngoài công trình được giao
+      if (c && k === 'workers') { if (!supAtt() || !workerOk(r) || st.synced[id]) continue; } // giám sát chỉ thêm công nhân mới, không sửa
+      else if (c && (k === 'projects' || !crewOk(r) || (k === 'docs' && !supDoc(r)))) continue; // đội thợ không sửa công trình, không ghi ngoài công trình được giao
       const j = JSON.stringify(r);
       if (st.synced[id]?.j !== j) up.push({ id, kind: k, data: r, deleted: false, _j: j });
     }
-    for (const id in st.synced) if (!cur.has(id) && !(c && (st.synced[id].k === 'projects' || st.synced[id].k === 'docs'))) del.push({ id, kind: st.synced[id].k, data: null, deleted: true });
+    for (const id in st.synced) if (!cur.has(id) && !(c && (st.synced[id].k === 'projects' || st.synced[id].k === 'docs' || SOFT.includes(st.synced[id].k)))) del.push({ id, kind: st.synced[id].k, data: null, deleted: true });
     return up.concat(del);
   }
   const blobPaths = rec => [...(rec?.photos || []).map(id => 'p/' + id), ...(rec?.files || []).map(f => 'f/' + f.id)];
@@ -93,15 +99,23 @@ const Sync = (() => {
       if (error && !(crew() && /exist|duplicate|409/i.test(String(error.message || error.statusCode || error.error)))) throw error;
       known.add(path); st.blobs = [...known];
     }
-    const rows = dirtyList();
+    const all = dirtyList(), rows = all.filter(r => !SOFT.includes(r.kind)), soft = all.filter(r => SOFT.includes(r.kind));
+    softErr = '';
+    // Chấm công / công nhân đẩy riêng: máy chủ từ chối thì tiến độ, nhật ký… vẫn đồng bộ bình thường
+    for (const r of soft) {
+      const { _j, ...row } = r, { error } = await sb.from('records').upsert(row);
+      if (error) { softErr = crew() ? 'Chưa đồng bộ được chấm công — báo chủ thầu kiểm tra quyền chấm công' : errMsg(error); continue; }
+      if (r.deleted) delete st.synced[r.id]; else st.synced[r.id] = { k: r.kind, j: _j };
+    }
     for (let i = 0; i < rows.length; i += 200) {
       const chunk = rows.slice(i, i + 200);
       const { error } = await sb.from('records').upsert(chunk.map(({ _j, ...r }) => r));
       if (error) throw error;
       for (const r of chunk) { if (r.deleted) delete st.synced[r.id]; else st.synced[r.id] = { k: r.kind, j: r._j }; }
     }
-    return rows.length;
+    return all.length;
   }
+  let softErr = '';
 
   // ---------- Kéo về ----------
   function apply(row, cur, force) {
@@ -161,6 +175,12 @@ const Sync = (() => {
       for (const r of drop) { delete st.synced[r.id]; (r.photos || []).forEach(p => DB.del('photos', p)); }
       S[k] = S[k].filter(r => keepRec(k, r));
     }
+    for (const [k, keep] of [['attend', r => supAtt() && crewOk(r)], ['workers', r => supAtt() && workerOk(r)]]) {
+      const drop = (S[k] || []).filter(r => !keep(r));
+      if (!drop.length) continue;
+      n += drop.length; drop.forEach(r => delete st.synced[r.id]);
+      S[k] = S[k].filter(keep);
+    }
     for (const k of ['quotes', 'costs', 'docs', 'changes', 'materials']) {
       const drop = S[k].filter(r => !(k === 'docs' && supDoc(r)));
       if (!drop.length) continue;
@@ -195,6 +215,8 @@ const Sync = (() => {
       const r = await sb.from('access_requests').select('email', { count: 'exact', head: true }).eq('status', 'pending');
       me.pending = r.error ? 0 : r.count || 0;
     }
+    // Máy chủ chưa chạy attend.sql: hàm không có → tắt chấm công của giám sát, mọi thứ khác đồng bộ như cũ
+    if (me.role === 'supervisor') { let a = null; try { a = await sb.rpc('hn_attend_on'); } catch (e) { a = null; } me.attend = !!(a && !a.error && a.data === true); }
     // Đội thợ bị thu hồi quyền: vẫn là đội thợ nhưng không còn công trình nào (xóa dữ liệu công trình trên máy)
     if (!row && crew()) me = { role: 'crew', name: st.me.name, projects: [] };
     const before = JSON.stringify(st.me || null);
@@ -235,7 +257,7 @@ const Sync = (() => {
       await push();
       if (await pull(false)) changed = true;
       if (!crew() && !dirtyList().length) await cleanBlobs();
-      lastSync = Date.now(); lastError = '';
+      lastSync = Date.now(); lastError = softErr;
       setStatus('ok');
       if (changed) { DB.set('kv', 'state', S).catch(() => {}); safeRender(); }
     } catch (e) {
@@ -473,6 +495,7 @@ const Sync = (() => {
     knownUser: () => !!st.uid,
     signedIn: () => !!user,
     role: () => st.me?.role || 'owner',
+    attendOn: () => supAtt(),
     // Đã biết vai trò của tài khoản đang đăng nhập chưa (màn hình đăng nhập chờ để không lộ giao diện)
     meKnown: () => !!st.me || meChecked,
     pendingCount: () => (st.me?.role === 'owner' ? st.me.pending || 0 : 0),

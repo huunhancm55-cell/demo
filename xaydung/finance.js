@@ -66,6 +66,7 @@ function finOpen(pid, al = finAllocs(pid)) {
     if (finOwes(c)) { const due = finGross(c), paid = finPaidNow(c) + (al.get('c:' + c.id) || 0); out.push({ ref: 'c:' + c.id, rec: c, kind: 'c', party: c.vendor || '', label: c.desc || FIN_G[finGrp(c)], date: c.date, dueDate: c.due || '', due, paid, left: due - paid }); }
     else if (c.type === 'sub' && !c.void) { const due = subAcc(c), paid = al.get('s:' + c.id) || 0; out.push({ ref: 's:' + c.id, rec: c, kind: 's', party: c.team || '', label: 'Khoán: ' + (c.work || ''), date: c.date, dueDate: '', due, paid, left: due - paid }); }
   }
+  if (typeof wageOpen === 'function') out.push(...wageOpen(pid));
   return out;
 }
 function finCalc(pid) {
@@ -92,6 +93,8 @@ function finCalc(pid) {
     else if (c.type === 'chi' && finLive(c) && c.payer === 'behalf') behalf.v += finGross(c);
     else if (c.type === 'sub' && !c.void) { const g = FIN_GK.includes(c.grp) ? c.grp : 'NC', a = subAcc(c); Gg[g] += a; Hg[g] += Math.max(0, (+c.value || 0) - a); }
   }
+  const att = typeof attCalc === 'function' ? attCalc(pid) : null;
+  if (att) Gg.NC += att.cost; // nhân công từ chấm công đã xác nhận
   const G = FIN_GK.reduce((t, k) => t + Gg[k], 0), H = FIN_GK.reduce((t, k) => t + Hg[k], 0);
   // Ngân sách
   const bud = f.bud || {}, hasBud = FIN_GK.some(k => finNum(bud[k]) !== null);
@@ -119,7 +122,7 @@ function finCalc(pid) {
   const stages = (f.stages || []).map(s => ({ ...s, used: sum(cs.filter(c => (finIsCost(c) || finIsCommit(c)) && c.stage === s.name), finCostVal) }));
   const target = finNum(f.target);
   const fcAge = f.fcAt ? Math.floor((Date.now() - Date.parse(f.fcAt)) / 864e5) : null;
-  const r = { p, f, ctype: f.ctype || '', A, B, C, D, Dsrc, E, F, Fg, G, Gg, H, Hg, I, Ig, J, K, L, M, N, O, cashOut, AP, AR, prepaid, owner, behalf, stages, target, fcAge, miss, open };
+  const r = { att, p, f, ctype: f.ctype || '', A, B, C, D, Dsrc, E, F, Fg, G, Gg, H, Hg, I, Ig, J, K, L, M, N, O, cashOut, AP, AR, prepaid, owner, behalf, stages, target, fcAge, miss, open };
   r.warn = finWarn(r, cs, set);
   r.level = r.warn.some(w => w.lv === 'red') ? 'red' : r.warn.some(w => w.lv === 'yellow') ? 'yellow' : 'green';
   return r;
@@ -143,6 +146,7 @@ function finWarn(r, cs, set) {
   if (ch) add('yellow', `${ch} phiếu phát sinh chưa được chủ nhà duyệt`, 'chg');
   const late = r.open.filter(o => o.left > 0 && o.dueDate && o.dueDate < today());
   if (late.length) add('red', `${late.length} khoản nợ quá hạn thanh toán (${short(sum(late, o => o.left))})`, 'cash');
+  if (typeof attWarn === 'function') w.push(...attWarn(r.p.id));
   if (r.f.fcAt && r.fcAge > set.staleDays) add('yellow', `Dự báo chi phí còn lại chưa cập nhật ${r.fcAge} ngày`, 'fc');
   if (!r.f.fcAt && cs.some(finIsCost)) add('yellow', 'Chưa nhập chi phí còn phải thực hiện — chưa dự báo được lợi nhuận', 'fc');
   return w;
@@ -158,7 +162,7 @@ function finDups(cs) {
 }
 
 // ---------- Giao diện ----------
-const FIN_TABS = [['ov', 'Tổng quan'], ['bud', 'Ngân sách'], ['log', 'Nhật ký chi phí'], ['team', 'Tổ đội'], ['cash', 'Thu chi & công nợ']];
+const FIN_TABS = [['ov', 'Tổng quan'], ['bud', 'Ngân sách'], ['log', 'Nhật ký chi phí'], ['team', 'Nhân công & tổ đội'], ['cash', 'Thu chi & công nợ']];
 const finTab = () => (FIN_TABS.some(t => t[0] === S.ui.ftab) ? S.ui.ftab : 'ov');
 const lvBadge = lv => `<span class="fin-dot ${lv}" aria-label="${{ red: 'Cần xử lý', yellow: 'Cần theo dõi', green: 'Trong kiểm soát' }[lv]}"></span>`;
 const finRow = (k, v, cls = '') => `<div class="fin-kv ${cls}"><span>${k}</span><b class="num">${v}</b></div>`;
@@ -172,7 +176,7 @@ function finView() {
   const t = finTab(), pid = S.ui.pid;
   const head = `<div class="fin-env small">🧪 Tính năng thử nghiệm — Tài chính &amp; chi phí. Số liệu chỉ chủ thầu xem; đội thợ, giám sát và link chủ nhà không thấy.</div>
     <div class="chips fin-tabs" role="tablist">${FIN_TABS.map(([k, n]) => `<button class="chip ${t === k ? 'on' : ''}" role="tab" aria-selected="${t === k}" data-act="finTab" data-id="${k}">${n}</button>`).join('')}</div>`;
-  return head + ({ ov: pid ? finProjectOv : finDash, bud: finBudView, log: finLogView, team: finTeamView, cash: finCashView }[t])(pid);
+  return head + ({ ov: pid ? finProjectOv : finDash, bud: finBudView, log: finLogView, team: pid => (typeof attTeamView === 'function' ? attTeamView(pid) : finTeamViewSub(pid)), cash: finCashView }[t])(pid);
 }
 // Tổng quan toàn công ty
 function finDash() {
@@ -276,7 +280,7 @@ function finLogView(pid) {
     }).join('') || '<p class="muted">Chưa có khoản chi nào.</p>'}</div>`;
 }
 // Tổ đội (khoán)
-function finTeamView(pid) {
+function finTeamViewSub(pid) {
   const list = S.costs.filter(c => c.type === 'sub' && (!pid || c.projectId === pid)).sort(byDateDesc), al = finAllocs('');
   return `<div class="btns mb"><button class="btn primary" data-act="finSub">+ Giao khoán tổ đội</button></div>
     <p class="small muted mb">Chi phí ghi nhận theo giá trị <b>nghiệm thu nội bộ</b>, không theo tiền tạm ứng. Nhân công đã nằm trong giá khoán thì không ghi thêm công nhật.</p>

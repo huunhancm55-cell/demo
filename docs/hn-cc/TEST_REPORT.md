@@ -31,3 +31,23 @@ Chạy: `node mock-supabase.js` (cổng 8766), phục vụ `xaydung/` ở cổng
 ## Lỗi kiểm thử bắt được và đã sửa
 1. Trả tạm ứng tổ đội **trước khi nghiệm thu** bị ghi thành "ứng trước" chung, không gắn vào hợp đồng khoán → nay gắn vào hợp đồng đang trả.
 2. Sau khi tải lại trang menu vẫn ghi "Chi phí" tới khi mở tab → nay tên menu cập nhật theo cờ trước mỗi lần vẽ.
+
+## Giai đoạn 2.1–2.4 (02/12/2026) — chấm công, lương tuần, giám sát chấm công
+
+`attendance.test.js` (máy chủ giả lập chạy với `ATTEND=1` = đã chạy `attend.sql`) — ✅ 19/19:
+- Công nhân + đơn giá: đơn giá nằm trong cài đặt chủ thầu, hồ sơ công nhân không có tiền.
+- Chấm 3 người × 5 ngày (1 người nửa ngày + 2 giờ tăng ca, 1 người thuộc tổ khoán): chi phí NC = 3.662.500 ₫, đúng từng đồng. 15 dòng, mã cố định; lưu lại bảng cũ không sinh dòng trùng.
+- Ứng lương 1 tr: chi phí không đổi, thực chi +1 tr. Trả lương: nợ lương = 0, chi phí không đổi, phần chưa trả nằm trong "Phải trả".
+- Người tổ khoán: "trong giá khoán", không tính tiền. Một người 2 công trình cùng ngày 21 giờ: cảnh báo, vẫn lưu.
+- Giám sát (iPhone): có nút Chấm công, thấy 3 công nhân, **không có đơn giá trên máy**, bảng công không hiện tiền; thêm công nhân mới; chủ thầu nhận công chưa xác nhận (chưa tính chi phí) + cảnh báo chưa có đơn giá; xác nhận tuần → tính chi phí; công đã xác nhận bị khóa với giám sát.
+- API trực tiếp bằng tài khoản giám sát: đọc được chấm công + công nhân, không có chi phí / cài đặt / đơn giá / lương; sửa công đã xác nhận → 403; chấm cho công trình không được giao → 403.
+- Giám sát và chủ thầu cùng chấm 1 người 1 ngày: 1 dòng trên cả 2 máy.
+
+`attendance-no-sql.test.js` (máy chủ **chưa** chạy `attend.sql`) — ✅ 2/2: giám sát không có nút chấm công, không nhận dữ liệu chấm công; nhật ký giám sát vẫn đồng bộ, không lỗi.
+
+Hồi quy: 35 bộ (t…t31 trừ t22, t34–t37) đạt; t36 cập nhật theo bố cục tab mới. t21 lỗi 1 lần (đăng nhập Google), chạy lại 2/2 đạt.
+
+**Lỗi kiểm thử bắt được và đã sửa**
+1. **Nghiêm trọng:** lệnh hỏi máy chủ "đã bật chấm công chưa" (`sb.rpc(...).catch`) làm hỏng toàn bộ đồng bộ của tài khoản giám sát → sửa bằng try/await. Nếu lên app sẽ làm giám sát không đồng bộ được tiến độ / nhật ký.
+2. Công nhân mới do giám sát thêm không được gửi lên máy chủ (bộ lọc đồng bộ của đội thợ chỉ nhận bản ghi có công trình) → sửa; giám sát chỉ thêm mới, không sửa / xóa công nhân.
+3. Đơn giá công nhân mới mặc định "áp dụng từ hôm nay" làm các ngày công trước đó không có giá → đơn giá đầu tiên áp dụng mọi ngày.

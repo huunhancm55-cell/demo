@@ -673,3 +673,15 @@ div.fin-w { cursor: default; }
 .fin-rev { padding: 6px 0; border-bottom: 1px dashed var(--line); }
 .fin-more summary { cursor: pointer; padding: 8px 0; }
 @media (max-width: 520px) { .fin-grid { grid-template-columns: 1fr; } }
+/* Chấm công */
+.att-row { padding: 10px 0; border-bottom: 1px dashed var(--line); }
+.att-row.lock { opacity: .6; }
+.att-n { display: flex; flex-direction: column; margin-bottom: 6px; }
+.att-seg .btn { flex: 1 1 70px; }
+.att-x { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 6px; }
+.att-x input { width: 80px; min-height: 40px; margin-left: 6px; }
+.att-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.att-day { min-height: 48px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: inherit; font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
+.att-day small { font-size: 11px; color: var(--muted); }
+.att-day.now { border-color: var(--accent); }
+.att-day.un { background: var(--warm-soft); }
