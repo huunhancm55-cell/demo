@@ -69,6 +69,11 @@ Cập nhật lần cuối: 01/12/2026 (lượt 2).
 - Đợt 2 (theo yêu cầu): loại công trình Thiết kế / Thi công / Thiết kế & thi công + đánh dấu ảnh thực tế. Kiểm thử t35 21/21.
 - Sau khi merge đợt 2: chủ hệ thống mở từng công trình → chọn loại, bấm 📷 trên ảnh thực tế → Lưu → Cập nhật link.
 
+## Tạm dừng: Cinematic Tour (02/12)
+- Chủ hệ thống quyết định **làm phần chuyển cảnh sau** (tốn thời gian làm video). Giữ nguyên hiện trạng: bộ máy tour (`xaydung/tour/`) có trong code nhưng chưa gắn vào app; tour biệt thự vườn xem trước (1 đoạn video Veo) chỉ nằm ở trang claude.ai riêng; gói 7 cặp ảnh + hướng dẫn GPT / Flow đã giao.
+- Khi làm lại: chủ hệ thống gửi video (D5 hoặc Flow, không logo) theo gói 7 cặp → cắt, QC (`qc-transitions.js`), gắn 🎬 → lưu trữ tour (GĐ 02–03) → điền ô "Link tham quan 3D".
+- Đang dùng thật: Công trình mẫu (đợt 1 + 2).
+
 ## Chờ chủ hệ thống
 1. Xem bản trình diễn trên iPhone / Android / mở từ Zalo. Đánh giá cảm giác chuyển cảnh (tốc độ, độ mượt, góc máy) so với video tham khảo.
 2. Sao lưu dữ liệu thật (BACKUP.md bước 1–5) rồi báo "đã sao lưu".
