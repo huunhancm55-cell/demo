@@ -70,6 +70,12 @@ http.createServer((req, res) => {
       const off = +(u.searchParams.get('offset') || 0), lim = +(u.searchParams.get('limit') || 1e9);
       return list.slice(off, off + lim);
     };
+    // supabase/design-view.sql — bật bằng DESIGNV=1
+    if (p === '/rest/v1/crew_design_v' && req.method === 'GET') {
+      if (process.env.DESIGNV !== '1') return send(res, 404, { code: '42P01', message: 'relation "public.crew_design_v" does not exist' });
+      if (!crew) return send(res, 200, []);
+      return send(res, 200, sel([...rows.values()].filter(r => r.kind === 'design' && ((r.data && me.projects.includes(r.data.projectId)) || (r.deleted && !r.data))).map(r => { const ch = !r.deleted && r.data && r.data.status === 'chosen'; return { ...r, data: ch ? r.data : null, deleted: !ch }; })));
+    }
     if (p === '/rest/v1/crew_projects_v' && req.method === 'GET') {
       if (!crew) return send(res, 200, []);
       const pick = d => { const o = {}; for (const k of ['id', 'name', 'client', 'address', 'start', 'end', 'status', 'photos', 'plan']) if (d[k] != null) o[k] = d[k]; return o; };
@@ -142,7 +148,8 @@ http.createServer((req, res) => {
     const om = /^\/storage\/v1\/object\/(?:authenticated\/)?files(?:\/(.+))?$/.exec(p);
     if (om) {
       const key = om[1] && decodeURIComponent(om[1]);
-      if (!member && !(acc && key && req.method !== 'DELETE') && !(crew && key && (key.startsWith('p/') || (me.role === 'supervisor' && key.startsWith('f/') && req.method !== 'GET')) && req.method !== 'DELETE')) return send(res, 400, { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' });
+      const dfile = crew && key && key.startsWith('f/') && req.method === 'GET' && process.env.DESIGNV === '1' && [...rows.values()].some(r => r.kind === 'design' && !r.deleted && r.data && r.data.status === 'chosen' && me.projects.includes(r.data.projectId) && (r.data.files || []).some(f => f.id === key.slice(2)));
+      if (!member && !dfile && !(acc && key && req.method !== 'DELETE') && !(crew && key && (key.startsWith('p/') || (me.role === 'supervisor' && key.startsWith('f/') && req.method !== 'GET')) && req.method !== 'DELETE')) return send(res, 400, { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' });
       if ((req.method === 'POST' || req.method === 'PUT') && key) { stats.uploads++; objects.set(key, { body: buf, type: req.headers['content-type'] }); return send(res, 200, { Id: key, Key: 'files/' + key }); }
       if (req.method === 'GET' && key) { stats.downloads++; const o = objects.get(key); return o ? send(res, 200, o.body, o.type) : send(res, 400, { statusCode: '404', error: 'not_found', message: 'Object not found' }); }
       if (req.method === 'DELETE' && !key) { const { prefixes } = JSON.parse(buf); stats.removes += prefixes.length; prefixes.forEach(k => objects.delete(k)); return send(res, 200, prefixes.map(name => ({ name }))); }

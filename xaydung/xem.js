@@ -24,18 +24,23 @@
     const groups = [];
     for (const t of d.tasks) { let g = groups.find(x => x.name === t.g); if (!g) groups.push(g = { name: t.g, items: [] }); g.items.push(t); }
     const cur = groups.find(g => g.items.some(t => t.st !== 'done'));
+    const plan = d.tasks.length > 0, ds = d.designs || [];
+    const dsHTML = ds.length ? `<h2>Phương án thiết kế</h2>${ds.map(o => `<div class="card xv-ds"><div class="row between wrap" style="gap:8px"><b>${esc(o.name)}</b>${badge(o.chosen ? ['Đã chốt', 'green'] : ['Gửi anh / chị xem', 'orange'])}</div>
+        <div class="small muted">${esc(o.stage)}${o.v > 1 ? ` · bản sửa lần ${o.v - 1}` : ''}</div>${o.note ? `<p class="small">${esc(o.note)}</p>` : ''}
+        <div class="xv-dsg">${o.items.map(i => `<figure><img loading="lazy" src="${img(i.ph)}" alt="${esc(i.t || i.k)}" data-full><figcaption class="small">${esc([i.k, i.t, i.r].filter(Boolean).join(' · '))}</figcaption></figure>`).join('')}</div></div>`).join('')}` : '';
     $('#xv').innerHTML = `<div class="xv-top"><img src="logo.png" alt="Hữu Nhân"><div><div class="co">${esc(d.company.name)}</div>${d.company.phone ? `<div class="ph">Hotline/Zalo: <a href="tel:${esc(d.company.phone.replace(/\s/g, ''))}">${esc(d.company.phone)}</a></div>` : ''}</div></div>
       ${p.cover ? `<img class="xv-cover" src="${img(p.cover)}" alt="Phối cảnh công trình" data-full>` : ''}
-      <h1>${esc(p.name)}</h1><p class="small muted">${esc(p.address)}${p.start ? ` · Khởi công ${fdate(p.start)}` : ''}</p>
-      <div class="card mt"><div class="row between wrap" style="gap:8px"><div><div class="small muted">Đã hoàn thành</div><div class="xv-pct">${s.pct}%</div></div>
+      <h1>${esc(p.name)}</h1><p class="small muted">${esc(p.address)}${p.start && plan ? ` · Khởi công ${fdate(p.start)}` : ''}</p>
+      ${dsHTML}
+      ${plan ? `<div class="card mt"><div class="row between wrap" style="gap:8px"><div><div class="small muted">Đã hoàn thành</div><div class="xv-pct">${s.pct}%</div></div>
         ${s.late ? badge([`Trễ ${s.lateDays} ngày`, 'red']) : badge(['Đúng tiến độ', 'green'])}</div>
         <div class="bar xv-bar"><i class="ok" style="width:${s.pct}%"></i></div>
-        <div class="xv-kv"><div><small>Mốc đã xong</small><b>${s.done}/${s.total}</b></div><div><small>Dự kiến bàn giao</small><b>${fdate(s.finish) || '—'}</b></div><div><small>Đang thi công</small><b>${esc(cur ? cur.name : 'Đã hoàn thành')}</b></div></div></div>
-      ${w.from ? `<h2>Tuần này (${ddmm(w.from)} – ${ddmm(w.to)})</h2><div class="card">
+        <div class="xv-kv"><div><small>Mốc đã xong</small><b>${s.done}/${s.total}</b></div><div><small>Dự kiến bàn giao</small><b>${fdate(s.finish) || '—'}</b></div><div><small>Đang thi công</small><b>${esc(cur ? cur.name : 'Đã hoàn thành')}</b></div></div></div>` : ''}
+      ${plan && w.from ? `<h2>Tuần này (${ddmm(w.from)} – ${ddmm(w.to)})</h2><div class="card">
         ${w.done.length ? `<div class="bold small">Đã xong</div><ul class="small">${w.done.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : '<p class="small muted">Chưa có mốc nào hoàn thành trong tuần.</p>'}
         ${w.next.length ? `<div class="bold small mt">Sắp làm</div><ul class="small">${w.next.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}</div>` : ''}
-      ${d.photos.length ? `<h2>Hình ảnh mới nhất</h2>${thumbs(d.photos.filter(id => id !== p.cover).slice(0, 12), 'xv-gal')}` : ''}
-      <h2>Các giai đoạn thi công</h2>
+      ${(() => { const dsIds = new Set(ds.flatMap(o => o.items.map(i => i.ph))), ph = d.photos.filter(id => id !== p.cover && !dsIds.has(id)); return ph.length ? `<h2>Hình ảnh mới nhất</h2>${thumbs(ph.slice(0, 12), 'xv-gal')}` : ''; })()}
+      ${plan ? '<h2>Các giai đoạn thi công</h2>' : ''}
       ${groups.map(g => {
         const done = g.items.filter(t => t.st === 'done').length, late = g.items.some(t => t.st === 'late');
         const st = done === g.items.length ? 'done' : late ? 'late' : g.items.some(t => t.st !== 'todo') ? 'doing' : 'todo';

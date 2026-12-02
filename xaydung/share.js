@@ -30,6 +30,7 @@ function weekReport(pid, from) {
     pctStart: pctAt(list, addDays(from, -1)), pctEnd: pctAt(list, to), finish: st.finish,
     late, lateDays: late.reduce((m, t) => Math.max(m, diffDays(ref, taskEnd(t))), 0),
     done, doing, next, accs, changes, logs, photos: [...new Set(photos)],
+    designs: typeof dsWeek === 'function' ? dsWeek(pid, from, to) : [],
   };
 }
 
@@ -48,6 +49,7 @@ function weekReportHTML(r, withPhotos = true) {
   h += WR_H(++n, `KẾ HOẠCH TUẦN TỚI (${ddmm(r.nextFrom)} – ${ddmm(r.nextTo)})`) + (r.next.length ? li(r.next.map(tline)) : '<p class="mu">Tiếp tục các công việc đang thi công.</p>');
   if (r.accs.length) h += WR_H(++n, 'NGHIỆM THU') + li(r.accs.map(t => `<li>${t.acc.result === 'pass' ? '✓' : '✗'} ${accCode(t.acc.no)} – <b>${esc(t.name)}</b> <span class="mu">· ${fdate(t.acc.date)} · ${t.acc.result === 'pass' ? 'Đạt' : 'Không đạt, yêu cầu sửa: ' + esc(t.acc.fix || '')}</span></li>`));
   if (r.changes.length) h += WR_H(++n, 'THAY ĐỔI / PHÁT SINH') + li(r.changes.map(c => `<li>${esc(c.no)} – <b>${esc(c.title || '')}</b> <span class="mu">· ${(CH_STATUS[c.status] || CH_STATUS.draft)[0]}${+c.days ? ` · ${c.days > 0 ? '+' : ''}${c.days} ngày` : ''}</span></li>`));
+  if ((r.designs || []).length) h += WR_H(++n, 'PHƯƠNG ÁN THIẾT KẾ') + `<div class="wr-ds">${r.designs.map(d => `<div>${d.cover && photoCache.get(d.cover) ? `<img src="${photoCache.get(d.cover)}" alt="">` : ''}<p><b>${esc(d.name)}</b> <span class="mu">· v${d.v} · ${esc(d.stage)}</span><br>${d.chosen ? '✓ <b>Đã chốt</b>' : 'Gửi anh / chị xem'}${d.upd ? ' · <i>cập nhật trong tuần</i>' : ''}${d.note ? `<br><span class="mu">${esc(d.note)}</span>` : ''}</p></div>`).join('')}</div>`;
   if (r.logs.length) h += WR_H(++n, 'NHẬT KÝ CÔNG TRƯỜNG') + `<table class="t"><tr><th>Ngày</th><th>Thời tiết</th><th>Nội dung</th></tr>${r.logs.map(l => `<tr><td class="nw">${ddmm(l.date)}</td><td class="nw">${esc(l.weather || '')}${+l.workers ? `<br><span class="mu">${fmt(l.workers)} người</span>` : ''}</td><td class="pre">${esc(l.content || '')}</td></tr>`).join('')}</table>`;
   const ph = withPhotos ? r.photos.slice(-9).map(id => photoCache.get(id)).filter(Boolean) : [];
   if (ph.length) h += WR_H(++n, 'HÌNH ẢNH TRONG TUẦN') + `<div class="wr-ph">${ph.map(src => `<img src="${src}" alt="">`).join('')}</div>`;
@@ -63,6 +65,7 @@ function weekReportText(r, link) {
   sec('Đã xong trong tuần:', r.done.map(t => `${t.name} (${ddmm(t.doneDate)})${t.acc && t.acc.result === 'pass' ? ' – đã nghiệm thu' : ''}`));
   sec('Đang thi công:', r.doing.map(t => t.name));
   sec(`Tuần tới (${ddmm(r.nextFrom)} – ${ddmm(r.nextTo)}):`, r.next.map(t => t.name));
+  sec('Phương án thiết kế:', (r.designs || []).map(d => `${d.name} (v${d.v}) – ${d.chosen ? 'đã chốt' : 'gửi anh/chị xem'}${d.upd ? ', cập nhật trong tuần' : ''}`));
   sec('Phát sinh:', r.changes.map(c => `${c.no} ${c.title || ''} – ${(CH_STATUS[c.status] || CH_STATUS.draft)[0]}`));
   if (link) L.push('', '📷 Xem ảnh và tiến độ chi tiết:', link);
   if (S.settings.company) L.push('', S.settings.company + (S.settings.phone ? ' – ' + S.settings.phone : ''));
@@ -86,6 +89,8 @@ function shareSnapshot(pid) {
   const photos = [...new Set(dated.sort((a, b) => b[0].localeCompare(a[0])).map(x => x[1]))].slice(0, 80);
   const keep = new Set(photos), ph = a => (a || []).filter(id => keep.has(id));
   const wk = weekReport(pid, weekStartOf(td));
+  // Phương án thiết kế đã gửi khách / đã chốt (chỉ ảnh, tên phòng, ghi chú — không giá, không tệp bản vẽ)
+  const designs = typeof dsShare === 'function' ? dsShare(pid) : [];
   return {
     v: 1, company: { name: s.company || '', phone: s.phone || '' },
     project: { name: p.name, address: p.address || '', client: p.client || '', start: p.start || (list[0] && list[0].start) || '', cover: ph((p.photos || []).slice(0, 1))[0] || '' },
@@ -96,7 +101,8 @@ function shareSnapshot(pid) {
     // Vật liệu đã chốt / chờ chốt (không có giá, nhà cung cấp)
     materials: (S.materials || []).filter(m => m.projectId === pid && (m.status === 'chosen' || m.status === 'waiting')).map(m => ({ area: m.area || '', name: m.name, brand: m.brand || '', spec: m.spec || '', st: m.status, date: m.chosenDate || '', ph: ph((m.photos || []).slice(0, 1)) })),
     changes: (S.changes || []).filter(c => c.projectId === pid && c.status !== 'draft').map(c => ({ no: c.no, title: c.title || '', status: (CH_STATUS[c.status] || CH_STATUS.draft)[0], days: +c.days || 0, date: c.date })),
-    photos,
+    photos: [...new Set([...photos, ...designs.flatMap(d => d.items.map(i => i.ph))])],
+    ...(designs.length ? { designs } : {}),
     // Link danh sách công trình mẫu (chỉ khi bật tính năng thử nghiệm và đã tạo link)
     ...(typeof portfolioOn === 'function' && portfolioOn() && S.settings.portfolio && S.settings.portfolio.on ? { mau: S.settings.portfolio.token } : {}),
   };

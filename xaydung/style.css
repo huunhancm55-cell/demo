@@ -737,3 +737,10 @@ div.fin-w { cursor: default; }
 .ds-track img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .ds-nav { display: flex; justify-content: center; align-items: center; gap: 14px; padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px)); font-size: 14px; }
 .ds-nav .btn { width: 48px; font-size: 22px; }
+.wr-ds > div { display: flex; gap: 12px; align-items: flex-start; margin: 6px 0; break-inside: avoid; }
+.wr-ds img { width: 130px; height: 95px; object-fit: cover; border-radius: 6px; flex: none; }
+.wr-ds p { margin: 0; }
+/* Thiết kế đã chốt */
+.ds-chosen-bar { display: block; width: 100%; text-align: left; margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--green); background: var(--green-soft); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+.ds-chosen-btn { border-color: var(--green); }
+.ds-it.ro { margin: 0; } .ds-it.ro figcaption { color: var(--muted); }

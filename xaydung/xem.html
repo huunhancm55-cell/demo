@@ -45,6 +45,11 @@
   .xv-mat + .xv-mat { border-top: 1px solid var(--line); }
   .xv-foot { text-align: center; color: var(--muted); font-size: 12.5px; margin-top: 26px; }
   @media (max-width: 480px) { .xv-kv { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .xv-kv div:last-child { grid-column: 1 / -1; } }
+.xv-ds { margin-bottom: 12px; }
+.xv-dsg { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; }
+.xv-dsg figure { margin: 0; }
+.xv-dsg img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; cursor: zoom-in; display: block; }
+.xv-dsg figcaption { margin-top: 4px; color: var(--muted, #667); }
 .xv-mau { display: flex; flex-direction: column; gap: 4px; margin-top: 22px; text-decoration: none; color: inherit; border: 1px solid var(--sun, #f2b866); }
 </style>
 </head>

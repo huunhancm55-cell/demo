@@ -58,6 +58,7 @@ const Sync = (() => {
       for (const r of S.docs) if (supDoc(r)) m.set(r.id, ['docs', r]);
       if (supAtt()) { for (const r of S.attend || []) if (crewOk(r)) m.set(r.id, ['attend', r]); for (const r of S.workers || []) if (workerOk(r)) m.set(r.id, ['workers', r]); }
       if (supField()) for (const r of S.freq || []) if (crewOk(r)) m.set(r.id, ['freq', r]);
+      for (const r of S.design || []) if (crewOk(r)) m.set(r.id, ['design', r]); // chỉ đọc, không đẩy lên
       return m;
     }
     if (acct()) { for (const k of KINDS) for (const r of S[k] || []) m.set(r.id, [k, r]); return m; } // kế toán không đẩy cài đặt
@@ -70,13 +71,14 @@ const Sync = (() => {
     const c = crew();
     for (const [id, [k, r]] of cur) {
       if (acct() && !ACCT_W.includes(k)) continue;
+      if (c && k === 'design') continue;
       if (c && k === 'freq') { if (!supField() || !crewOk(r) || r.status !== 'req') continue; }
       else if (c && k === 'workers') { if (!supAtt() || !workerOk(r) || st.synced[id]) continue; } // giám sát chỉ thêm công nhân mới, không sửa
       else if (c && (k === 'projects' || !crewOk(r) || (k === 'docs' && !supDoc(r)))) continue; // đội thợ không sửa công trình, không ghi ngoài công trình được giao
       const j = JSON.stringify(r);
       if (st.synced[id]?.j !== j) up.push({ id, kind: k, data: r, deleted: false, _j: j });
     }
-    for (const id in st.synced) if (!cur.has(id) && !(acct() && !ACCT_W.includes(st.synced[id].k)) && !(c && (st.synced[id].k === 'projects' || st.synced[id].k === 'docs' || SOFT.includes(st.synced[id].k)))) del.push({ id, kind: st.synced[id].k, data: null, deleted: true });
+    for (const id in st.synced) if (!cur.has(id) && !(acct() && !ACCT_W.includes(st.synced[id].k)) && !(c && (st.synced[id].k === 'projects' || st.synced[id].k === 'docs' || st.synced[id].k === 'design' || SOFT.includes(st.synced[id].k)))) del.push({ id, kind: st.synced[id].k, data: null, deleted: true });
     return up.concat(del);
   }
   const blobPaths = rec => [...(rec?.photos || []).map(id => 'p/' + id), ...(rec?.files || []).map(f => 'f/' + f.id)];
@@ -172,10 +174,11 @@ const Sync = (() => {
   async function pull(force) {
     const cur = current();
     let changed = false, max = '';
-    for (const table of crew() ? ['records', 'crew_projects_v'] : ['records']) for (let off = 0; ; off += PAGE) {
+    for (const table of crew() ? ['records', 'crew_projects_v', 'crew_design_v'] : ['records']) for (let off = 0; ; off += PAGE) {
       let q = sb.from(table).select('id,kind,data,deleted,updated_at');
       if (st.cursor) q = q.gt('updated_at', st.cursor);
       const { data, error } = await q.order('updated_at', { ascending: true }).order('id', { ascending: true }).range(off, off + PAGE - 1);
+      if (error && table === 'crew_design_v') break; // máy chủ chưa chạy design-view.sql: bỏ qua, mọi thứ khác như cũ
       if (error) throw error;
       for (const row of data) { if (apply(row, cur, force)) changed = true; if (row.updated_at > max) max = row.updated_at; }
       if (data.length < PAGE) break;
@@ -196,7 +199,7 @@ const Sync = (() => {
       for (const r of drop) { delete st.synced[r.id]; (r.photos || []).forEach(p => DB.del('photos', p)); }
       S[k] = S[k].filter(r => keepRec(k, r));
     }
-    for (const [k, keep] of [['attend', r => supAtt() && crewOk(r)], ['workers', r => supAtt() && workerOk(r)], ['freq', r => supField() && crewOk(r)]]) {
+    for (const [k, keep] of [['attend', r => supAtt() && crewOk(r)], ['workers', r => supAtt() && workerOk(r)], ['freq', r => supField() && crewOk(r)], ['design', r => crewOk(r) && r.status === 'chosen']]) {
       const drop = (S[k] || []).filter(r => !keep(r));
       if (!drop.length) continue;
       n += drop.length; drop.forEach(r => delete st.synced[r.id]);

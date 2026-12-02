@@ -514,6 +514,16 @@ function pickPhotos(multiple = true, camera = false) {
   });
 }
 
+// Mẫu tiến độ thiết kế (chủ hệ thống sửa số ngày khi lập)
+const DSG_ROWS = [
+  { group: 'Thiết kế ý tưởng', name: 'Khảo sát hiện trạng, đo đạc, trao đổi nhu cầu', days: 2 },
+  { group: 'Thiết kế ý tưởng', name: 'Lập phương án ý tưởng (mặt bằng công năng, phối cảnh sơ bộ)', days: 7 },
+  { group: 'Thiết kế ý tưởng', name: 'Trao đổi, chỉnh sửa phương án theo góp ý', days: 5 },
+  { group: 'Thiết kế cơ sở', name: 'Phối cảnh 3D, mặt bằng hoàn chỉnh', days: 10 },
+  { group: 'Thiết kế cơ sở', name: 'Chủ nhà duyệt, chốt phương án', days: 2 },
+  { group: 'Hồ sơ kỹ thuật', name: 'Thiết kế kỹ thuật thi công (kiến trúc, kết cấu, điện nước)', days: 15 },
+  { group: 'Hồ sơ kỹ thuật', name: 'Lập dự toán, bàn giao hồ sơ thiết kế', days: 3 },
+];
 function openProgress(pid) {
   const p = proj(pid);
   if (!p) return;
@@ -522,10 +532,12 @@ function openProgress(pid) {
   const $p = s => $(s, el);
   let filter = 'all', openGroups = null, payOpen = false, tab = 'plan', repWeek = weekStartOf(today());
   const crew = isCrew(), sup = isSup(), SUP_TABS = ['plan', 'acc', 'rep'];
+  const chosenHTML = () => (typeof dsChosen === 'function' && dsChosen(pid) ? `<button type="button" class="ds-chosen-bar" data-act="dsChosenView" data-id="${pid}">📐 <b>Thiết kế đã chốt:</b> ${esc(dsChosen(pid).name)} (bản ${dsChosen(pid).version}) — bấm để xem phối cảnh, mặt bằng, bản vẽ</button>` : '');
   const tabsHTML = () => {
     if (crew && !sup) return '';
     const w = accWaiting(pid).length, n = changesOf(pid).length;
     return `<div class="pg-tabs" role="tablist">${[['plan', '📅 Tiến độ'], ['acc', `📋 Nghiệm thu${w ? ` <span class="badge orange">${w}</span>` : ''}`], ['chg', `➕ Phát sinh${n ? ` <span class="badge">${n}</span>` : ''}`], ['mat', `🎨 Vật liệu${(() => { const w = matsOf(pid).filter(m => m.status === 'waiting').length; return w ? ` <span class="badge orange">${w}</span>` : ''; })()}`], ['rep', '📰 Báo cáo tuần']].filter(([k]) => !sup || SUP_TABS.includes(k))
+      .concat(!crew && typeof designOn === 'function' && designOn() ? [['ds', `🖌 Thiết kế${dsLive(pid).length ? ` <span class="badge">${dsLive(pid).length}</span>` : ''}`]] : [])
       .map(([k, v]) => `<button class="${tab === k ? 'on' : ''}" type="button" role="tab" aria-selected="${tab === k}" data-tab="${k}">${v}</button>`).join('')}</div>`;
   };
   if (!S.ui.pgView) S.ui.pgView = innerWidth >= 900 ? 'chart' : 'list';
@@ -548,7 +560,8 @@ function openProgress(pid) {
         <div class="full"><label for="pgSrc">Lập theo</label><select id="pgSrc">
           ${quotes.map(q => `<option value="q:${q.id}"${setupSrc === 'q:' + q.id ? ' selected' : ''}>${q.ct ? 'Hợp đồng' : 'Báo giá'} ${esc(q.ct?.no || q.no || '')} – ${esc(FORMS[q.form]?.name || q.title || '')} (${(q.items || []).filter(i => !i.head && i.name).length} hạng mục)</option>`).join('')}
           <option value="paste"${setupSrc === 'paste' ? ' selected' : ''}>Dán danh sách công việc (từ hợp đồng, Excel, Zalo…)</option>
-          <option value="tpl"${setupSrc === 'tpl' ? ' selected' : ''}>Mẫu nhà phố xây mới (chia theo từng tầng)</option></select></div>
+          <option value="tpl"${setupSrc === 'tpl' ? ' selected' : ''}>Mẫu nhà phố xây mới (chia theo từng tầng)</option>
+          <option value="dsg"${setupSrc === 'dsg' ? ' selected' : ''}>Mẫu tiến độ thiết kế (khảo sát → ý tưởng → cơ sở → kỹ thuật → bàn giao hồ sơ)</option></select></div>
         <div><label for="pgStart">Ngày khởi công</label><input type="date" id="pgStart" value="${esc(p.start || (old[0] && old[0].start) || today())}"></div>
         <div class="full"><label class="chk"><input type="checkbox" id="pgTet"${(p.breaks || []).length && !(p.breaks || []).some(b => b.tet) ? '' : ' checked'}> 🧧 Trừ ngày nghỉ Tết (khoảng 23 tháng Chạp – mùng 8, sửa được sau)</label></div>
       </div>
@@ -608,6 +621,9 @@ function openProgress(pid) {
           <div class="full btns"><label class="chk"><input type="checkbox" id="pgTum"${o.tum ? ' checked' : ''}> Có tum thang</label><label class="chk"><input type="checkbox" id="pgPile"${o.pile ? ' checked' : ''}> Có ép cọc</label></div></div>
           <div class="card mt" id="pgPreview"></div>`;
         preview();
+      } else if (setupSrc === 'dsg') {
+        b.innerHTML = `<p class="small muted mb">Các bước thiết kế theo quy trình công ty. Sửa tên, số ngày hoặc bỏ bước không cần. Khi bắt đầu thi công: Tiến độ → Lập lại kế hoạch (bước thiết kế đã xong được giữ ở dạng đã xong nếu trùng tên).</p><div id="pgRows"></div>`;
+        rows = DSG_ROWS.map(r => ({ ...r, inc: true, src: true })); drawRows();
       } else if (setupSrc === 'paste') {
         b.innerHTML = `<p class="small muted mb">Dán danh mục công việc trong hợp đồng, mỗi dòng một việc. Dòng tên giai đoạn ghi dạng <b>I. Phần tháo dỡ</b>, <b>A. …</b> hoặc kết thúc bằng dấu “:”. Số ngày ghi cuối dòng, VD “Tháo dỡ trần thạch cao – 3 ngày” (không ghi thì mặc định 2 ngày).</p>
           <textarea id="pgPaste" rows="8" placeholder="I. Phần tháo dỡ&#10;Tháo dỡ trần, vách ngăn cũ – 3 ngày&#10;Đục bỏ gạch nền – 2 ngày&#10;II. Phần xây dựng&#10;Xây tường ngăn phòng khám – 4 ngày">${esc(p.planText || '')}</textarea>${extras}`;
@@ -763,7 +779,7 @@ function openProgress(pid) {
     for (const t of list) { let g = groups.find(x => x.name === t.group); if (!g) groups.push(g = { name: t.group, items: [] }); g.items.push(t); }
     if (!openGroups) openGroups = new Set(groups.filter(g => g.items.some(t => !t.done)).slice(0, 3).map(g => g.name));
     const show = t => filter === 'all' || (filter === 'todo' && !t.done) || (filter === 'late' && taskState(t, td) === 'late');
-    $p('#pgBody').innerHTML = tabsHTML() + `<div class="stats three">
+    $p('#pgBody').innerHTML = tabsHTML() + chosenHTML() + `<div class="stats three">
         <div class="stat"><div class="k">Hoàn thành</div><div class="v">${st.pct}% <span class="small muted">· ${st.done}/${list.length} mốc</span></div><div class="bar mt"><i class="ok" style="width:${st.pct}%"></i></div></div>
         <div class="stat"><div class="k">Dự kiến xong</div><div class="v">${fdate(st.finish)}</div></div>
         <div class="stat"><div class="k">Trễ</div><div class="v ${st.late ? 'neg' : 'pos'}">${st.late ? `${st.late} mốc · ${st.lateDays} ngày` : 'Đúng tiến độ'}</div></div>
@@ -991,6 +1007,15 @@ function openProgress(pid) {
     };
   };
 
+  // ---- Thiết kế: xem nhanh phương án, mở màn Thiết kế, gửi link khách ----
+  const drawDesign = () => {
+    const ds = dsLive(pid);
+    $p('#pgBody').innerHTML = tabsHTML() + `<p class="small muted mb">Phương án "Đã gửi khách" / "Đã chốt" tự hiện trong link chủ nhà và báo cáo tuần.</p>
+      <div class="ds-grid">${ds.map(d => { const c = dsCover(d); return `<div class="ds-card${d.status === 'chosen' ? ' chosen' : ''}"><div class="ds-ph">${c ? `<img data-ph="${c}" data-act="viewPhoto" alt="">` : '<span>Chưa có ảnh</span>'}${d.status === 'chosen' ? '<b class="ds-tag">✓ Đã chốt</b>' : ''}</div>
+        <div class="ds-meta"><b>${esc(d.name)}</b> <span class="small muted">v${d.version} · ${DS_STAGE[d.stage] || ''}</span><br>${badge(DS_ST[d.status] || DS_ST.draft)}</div></div>`; }).join('') || '<p class="muted">Chưa có phương án nào.</p>'}</div>`;
+    hydratePhotos($p('#pgBody'));
+    $p('#pgFoot').innerHTML = `<button class="btn" type="button" data-act="dsLink" data-id="${pid}">🔗 Link cho khách</button><button class="btn primary" type="button" data-act="dsOpen" data-id="${pid}">🎨 Mở Thiết kế</button>`;
+  };
   // ---- Báo cáo tuần + link cho chủ nhà ----
   const drawReport = () => {
     const p = proj(pid), r = weekReport(pid, repWeek), link = shareLink(p), signed = window.Sync && Sync.signedIn();
@@ -1006,7 +1031,7 @@ function openProgress(pid) {
         <div class="btns"><button class="btn sm" type="button" id="wkCopy">📋 Sao chép tin nhắn Zalo</button><button class="btn sm" type="button" id="wkPrint">🖨 In / PDF</button></div></div>
       <div class="paper wr-paper" id="wkDoc"></div>`;
     $p('#wkDoc').innerHTML = weekReportHTML(r, true);
-    Promise.all(r.photos.slice(-9).map(getPhoto)).then(() => { if ($p('#wkDoc')) $p('#wkDoc').innerHTML = weekReportHTML(r, true); });
+    Promise.all([...r.photos.slice(-9), ...(r.designs || []).map(d => d.cover)].filter(Boolean).map(getPhoto)).then(() => { if ($p('#wkDoc')) $p('#wkDoc').innerHTML = weekReportHTML(r, true); });
     $p('#pgFoot').innerHTML = '';
     const copy = async (text, msg) => {
       try { await navigator.clipboard.writeText(text); toast(msg); }
@@ -1015,7 +1040,7 @@ function openProgress(pid) {
     $p('#wkPrev').onclick = () => { repWeek = addDays(repWeek, -7); draw(); };
     $p('#wkNext').onclick = () => { repWeek = addDays(repWeek, 7); draw(); };
     $p('#wkCopy').onclick = () => copy(weekReportText(r, link), 'Đã sao chép — dán vào Zalo để gửi chủ nhà');
-    $p('#wkPrint').onclick = async () => { for (const id of r.photos.slice(-9)) await getPhoto(id); printHTML(weekReportHTML(r, true)); };
+    $p('#wkPrint').onclick = async () => { for (const id of [...r.photos.slice(-9), ...(r.designs || []).map(d => d.cover)].filter(Boolean)) await getPhoto(id); printHTML(weekReportHTML(r, true)); };
     const run = async (btn, fn, ok) => { btn.disabled = true; try { await fn(); toast(ok); } catch (e) { toast(/bucket not found/i.test(e.message || '') ? 'Supabase chưa có kho "share": chạy file supabase/share.sql một lần trong SQL Editor rồi thử lại' : e.message || 'Không kết nối được máy chủ'); } draw(); };
     if ($p('#shOn')) $p('#shOn').onclick = e => run(e.target, () => Share.enable(pid), 'Đã tạo link — bấm Sao chép để gửi chủ nhà');
     if ($p('#shNow')) $p('#shNow').onclick = e => run(e.target, () => Share.publish(pid, true), 'Đã cập nhật link');
@@ -1386,6 +1411,7 @@ function openProgress(pid) {
     if (tab === 'chg') return drawChanges();
     if (tab === 'rep') return drawReport();
     if (tab === 'mat') return drawMaterials();
+    if (tab === 'ds' && typeof designOn === 'function' && designOn()) return drawDesign();
     const list = tasksOf(pid); if (list.length && !replacing) drawPlan(list); else drawSetup();
   };
   // Đã thu / bỏ đã thu: ghi hoặc xóa khoản thu bên Chi phí
