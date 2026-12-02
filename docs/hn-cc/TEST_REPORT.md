@@ -71,3 +71,22 @@ Hồi quy: 36 bộ (t…t31 trừ t22, t34–t39) đạt + các bộ giám sát 
 **Lỗi kiểm thử bắt được và đã sửa**
 1. Báo cáo tháng ghi lợi nhuận "0 ₫" và lợi nhuận toàn công ty âm khi **chưa công trình nào đủ dữ liệu** → nay "chưa đủ dữ liệu".
 2. Màn sửa ngân sách gọi thẳng (không qua nút) vẫn mở được với tài khoản kế toán → chặn trong hàm.
+
+## Rà soát lỗi toàn bộ module (02/12/2026, sau khi lên app)
+
+Rà soát code tài chính, chấm công, đề nghị, đồng bộ, phân quyền, SQL. 10 lỗi, đã sửa hết; `review-fixes.test.js` ✅ 12/12 (chạy ổn định 3 lần):
+
+| # | Mức | Lỗi | Sửa |
+|---|---|---|---|
+| 1 | **Nghiêm trọng** | Tách phiếu vật tư (dùng một phần / điều chuyển / hao hụt) tạo phiếu mới **trùng mã** với phiếu gốc → trên máy chủ hai phiếu đè nhau, mất số liệu | Phiếu mới luôn có mã mới |
+| 2 | Cần sửa | Tách phiếu đã trả tiền: phần đã trả nằm hết ở phiếu gốc → công nợ NCC bị thổi phồng, xuất hiện "ứng trước" ảo | Chia phần đã trả theo tỷ lệ sang phiếu mới |
+| 3 | Cần sửa | Duyệt đề nghị vật tư thiếu đơn giá dòng sau: dòng trước đã thành phiếu, duyệt lại sinh phiếu trùng | Kiểm đủ đơn giá trước khi tạo phiếu |
+| 4 | Cần sửa | Giám sát sửa công / đề nghị đúng lúc chủ thầu vừa xác nhận: máy giám sát báo lỗi mãi, không nhận bản đã xác nhận | Máy chủ từ chối → lấy bản trên máy chủ thay bản máy giám sát |
+| 5 | Cần sửa | Duyệt chi phí "trừ tạm ứng" lớn hơn số tạm ứng còn lại → tạm ứng âm, tiền chi bị thiếu | Chỉ trừ tới số còn lại, phần thừa ghi chưa trả |
+| 6 | Nhỏ | Mở phiếu cũ đã xác nhận, bấm Lưu không đổi gì vẫn hỏi lý do và ghi lịch sử rỗng | So sánh đã chuẩn hóa; không đổi thì không hỏi |
+| 7 | Nhỏ | Chủ thầu đẩy chấm công / công nhân từng dòng một (khôi phục sao lưu nhiều dòng rất chậm) | Đẩy theo lô 200 dòng |
+| 8 | Nhỏ | Người trong tổ khoán chấm công chưa xác nhận → cảnh báo "chưa xác nhận (0 ₫)" vô nghĩa | Bỏ khỏi cảnh báo |
+| 9 | Nhỏ | Trả lương không trừ tiền đã ứng ở công trình khác → trả thừa | Tự trừ (bút toán chuyển, không có tiền mặt) |
+| 10 | Nhỏ | Kế toán mở tab Hôm nay, bấm "Đã thu" thay đổi dự án nhưng không đồng bộ được | Bỏ tab Hôm nay của kế toán |
+
+Hồi quy sau khi sửa: 37 bộ đạt (t…t31 trừ t22, t34–t41), cả khi máy chủ chưa và đã chạy 2 file SQL.

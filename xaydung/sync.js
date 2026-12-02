@@ -110,9 +110,22 @@ const Sync = (() => {
     const all = dirtyList(), rows = all.filter(r => !SOFT.includes(r.kind)), soft = all.filter(r => SOFT.includes(r.kind));
     softErr = '';
     // Chấm công / công nhân đẩy riêng: máy chủ từ chối thì tiến độ, nhật ký… vẫn đồng bộ bình thường
-    for (const r of soft) {
+    // Chủ thầu / kế toán: đẩy theo lô như dữ liệu khác; lô lỗi thì thử từng dòng
+    let single = [];
+    if (!crew()) for (let i = 0; i < soft.length; i += 200) {
+      const chunk = soft.slice(i, i + 200), { error } = await sb.from('records').upsert(chunk.map(({ _j, ...x }) => x));
+      if (error) { single.push(...chunk); continue; }
+      for (const r of chunk) { if (r.deleted) delete st.synced[r.id]; else st.synced[r.id] = { k: r.kind, j: r._j }; }
+    } else single = soft;
+    for (const r of single) {
       const { _j, ...row } = r, { error } = await sb.from('records').upsert(row);
-      if (error) { softErr = crew() ? 'Chưa đồng bộ được chấm công — báo chủ thầu kiểm tra quyền chấm công' : errMsg(error); continue; }
+      if (error) {
+        // Máy chủ từ chối (VD chủ thầu vừa xác nhận / duyệt): lấy bản trên máy chủ thay bản của máy này, không kẹt lỗi mãi
+        const got = await sb.from('records').select('id,kind,data,deleted,updated_at').eq('id', r.id);
+        const srv = !got.error && (got.data || []).find(x => x.id === r.id);
+        if (srv) { apply(srv, current(), true); safeRender(); continue; }
+        softErr = crew() ? 'Chưa đồng bộ được chấm công / đề nghị — báo chủ thầu kiểm tra quyền' : errMsg(error); continue;
+      }
       if (r.deleted) delete st.synced[r.id]; else st.synced[r.id] = { k: r.kind, j: _j };
     }
     for (let i = 0; i < rows.length; i += 200) {

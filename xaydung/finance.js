@@ -470,7 +470,11 @@ function finCost(id) {
     const draft = !c && $('#fcDr', el) && $('#fcDr', el).checked;
     if (!draft && !finOverOk(n, c)) return;
     if (c) {
-      if (locked) { const why = Object.keys(n).some(k => String(n[k] ?? '') !== String(c[k] ?? '')) ? (prompt('Khoản này đã xác nhận. Ghi lý do sửa (lưu vào lịch sử):', '') ?? null) : ''; if (why === null) return; if (why !== '' || Object.keys(n).some(k => String(n[k] ?? '') !== String(c[k] ?? ''))) c.hist = [...(c.hist || []), { at: new Date().toISOString(), v: { amount: c.amount, desc: c.desc, vendor: c.vendor, date: c.date, grp: finGrp(c), paidNow: c.paidNow }, why }]; }
+      // So sánh đã chuẩn hóa: trống / 0 / false / chưa có là như nhau; bản cũ chưa có paidNow = đã trả đủ
+      const nz = v => (v === undefined || v === null || v === '' || v === 0 || v === false ? '' : String(v)), old = { ...c, paidNow: finPaidNow(c), grp: finGrp(c), cat: FIN_CAT[finGrp(c)], payer: c.payer || 'co', st: c.st || 'used' };
+      const changed = Object.keys(n).some(k => nz(n[k]) !== nz(old[k]));
+      if (locked && !changed && !files.length) { sheetCleanup = null; closeSheet(); return toast('Không có thay đổi'); }
+      if (locked && changed) { const why = prompt('Khoản này đã xác nhận. Ghi lý do sửa (lưu vào lịch sử):', ''); if (why === null) return; c.hist = [...(c.hist || []), { at: new Date().toISOString(), v: { amount: c.amount, desc: c.desc, vendor: c.vendor, date: c.date, grp: finGrp(c), paidNow: c.paidNow }, why }]; }
       Object.assign(c, n); attach(c);
     } else { const rec = { id: uid(), ...n, fin: 1, at: new Date().toISOString(), ...(draft ? { draft: true } : {}) }; S.costs.push(rec); attach(rec); }
     sheetCleanup = null; closeSheet(); save(); render(); toast(draft ? 'Đã lưu nháp' : 'Đã lưu');

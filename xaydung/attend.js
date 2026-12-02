@@ -38,7 +38,7 @@ function attCalc(pid) {
   for (const a of list) {
     const v = attPay(a);
     if (v === null) { noRate.add(a.workerId); continue; }
-    if (a.ok) cost += v; else { pend++; pendV += v; }
+    if (a.ok) cost += v; else if (v > 0) { pend++; pendV += v; } // người trong tổ khoán: không tính tiền, không cần nhắc
   }
   const oldest = list.filter(a => !a.ok).map(a => a.date).sort()[0] || '';
   return { cost, pend, pendV, noRate: [...noRate], oldest };
@@ -200,18 +200,26 @@ function attWk(id) {
 }
 // Trả lương: mỗi công trình một bản ghi trả (đúng dòng tiền từng công trình), đối trừ công nợ lương
 function attPayW(wid) {
-  const items = wageOpen('').filter(o => o.wid === wid && o.left > 0);
+  const all = wageOpen('').filter(o => o.wid === wid), items = all.filter(o => o.left > 0), adv = all.filter(o => o.left < 0);
   if (!items.length) return toast('Không còn nợ lương người này');
+  // Đã ứng lương ở công trình khác (số âm): trừ vào số phải trả bằng bút toán chuyển (không có tiền mặt)
+  let net = -sum(adv, o => o.left);
+  for (const o of items) { const d = Math.min(net, o.left); o.pre = o.left - d; o.off = d; net -= d; }
   const el = openSheet(`<header><h2>Trả lương: ${esc(wName(wid))}</h2><button class="btn sm" data-act="closeSheet" type="button">Đóng</button></header>
-    <form class="body" id="finF" novalidate>${items.map(o => `<div class="row between fin-open" style="gap:8px"><span class="grow clip small">${esc(pname(o.rec.projectId))} · còn ${money(o.left)}</span><input class="right" style="width:140px" data-money inputmode="numeric" data-wp="${o.rec.projectId}" value="${fmt(o.left)}" aria-label="Số trả"></div>`).join('')}
+    <form class="body" id="finF" novalidate>${adv.length ? `<p class="small mb">Đã ứng trước ${money(-sum(adv, o => o.left))} (${adv.map(o => esc(pname(o.rec.projectId))).join(', ')}) — đã trừ vào số trả dưới đây.</p>` : ''}${items.map(o => `<div class="row between fin-open" style="gap:8px"><span class="grow clip small">${esc(pname(o.rec.projectId))} · còn ${money(o.left)}${o.off ? ` · trừ ứng ${money(o.off)}` : ''}</span><input class="right" style="width:140px" data-money inputmode="numeric" data-wp="${o.rec.projectId}" value="${o.pre ? fmt(o.pre) : ''}" aria-label="Số trả"></div>`).join('')}
     <div class="fields mt"><div><label for="pwD">Ngày</label><input id="pwD" type="date" value="${today()}"></div><div><label for="pwM">Hình thức</label><select id="pwM"><option value="cash">Tiền mặt</option><option value="bank">Chuyển khoản</option></select></div></div></form>
     <footer><button class="btn primary" type="submit" form="finF">Trả lương</button></footer>`);
   $('#finF', el).onsubmit = e => {
     e.preventDefault();
     const g = uid(), date = $('#pwD', el).value || today(), method = $('#pwM', el).value;
     let n = 0;
+    // Bút toán chuyển tiền đã ứng (số tiền 0, chỉ đối trừ công nợ lương giữa các công trình)
+    let moved = 0;
+    for (const o of items) if (o.off) { S.costs.push({ id: uid(), projectId: o.rec.projectId, date, type: 'pay', amount: 0, party: wName(wid), method, allocs: [{ ref: o.ref, amount: o.off }], desc: 'Trừ tiền đã ứng lương ' + wName(wid), cat: '', grp: 'NC', group: g, fin: 1, at: new Date().toISOString() }); moved += o.off; }
+    let rest = moved;
+    for (const o of adv) { const d = Math.min(rest, -o.left); if (!d) continue; S.costs.push({ id: uid(), projectId: o.rec.projectId, date, type: 'pay', amount: 0, party: wName(wid), method, allocs: [{ ref: o.ref, amount: -d }], desc: 'Chuyển tiền đã ứng lương ' + wName(wid), cat: '', grp: 'NC', group: g, fin: 1, at: new Date().toISOString() }); rest -= d; }
     for (const inp of $$('[data-wp]', el)) { const a = num(inp.value); if (!a) continue; S.costs.push({ id: uid(), projectId: inp.dataset.wp, date, type: 'pay', amount: a, party: wName(wid), method, allocs: [{ ref: `w:${wid}@${inp.dataset.wp}`, amount: a }], desc: 'Trả lương ' + wName(wid), cat: '', grp: 'NC', group: g, fin: 1, at: new Date().toISOString() }); n++; }
-    if (!n) return toast('Nhập số tiền');
+    if (!n && !moved) return toast('Nhập số tiền');
     closeSheet(); save(); render(); toast('Đã ghi trả lương');
   };
 }

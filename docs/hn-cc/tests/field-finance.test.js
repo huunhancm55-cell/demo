@@ -117,7 +117,7 @@ const api = (t, path, opt = {}) => fetch(`${SRV}${path}`, { ...opt, headers: { a
   const A = await mk(); A.on('pageerror', e => errs.push('kt: ' + e.message));
   await login(A, 'kt@test.vn'); await sync(A, A);
   const tabs = await A.$$eval('#nav button', bs => bs.map(x => x.textContent.trim().replace(/\d+$/, '')));
-  ok(tabs.join('|') === 'Hôm nay|Tài chính|Hồ sơ|Cài đặt' && await A.evaluate(() => isAcct() && S.projects.length > 2 && hnaxOn('enableCostControl')), `kế toán: chỉ Hôm nay / Tài chính / Hồ sơ / Cài đặt, thấy đủ số liệu (${tabs.join(', ')})`);
+  ok(tabs.join('|') === 'Tài chính|Hồ sơ|Cài đặt' && await A.evaluate(() => isAcct() && S.projects.length > 2 && hnaxOn('enableCostControl')), `kế toán: chỉ Tài chính / Hồ sơ / Cài đặt, thấy đủ số liệu (${tabs.join(', ')})`);
   await A.click('#nav >> text=Tài chính'); await A.selectOption('#pfilter', P.a); await A.click('[data-act=finTab][data-id=ov]');
   ok(!(await A.$('[data-act=finSetup]')) && !(await A.$('[data-act=finFc]')), 'kế toán không có nút sửa ngân sách / dự báo');
   await A.evaluate(p => finSetup(p), P.a); ok(!(await A.isVisible('#fsCt')), 'gọi thẳng màn sửa ngân sách bằng tài khoản kế toán → bị chặn');
