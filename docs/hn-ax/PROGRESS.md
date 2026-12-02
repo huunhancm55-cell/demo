@@ -89,3 +89,18 @@ Cập nhật lần cuối: 01/12/2026 (lượt 2).
 
 ## Chi phí / credit đã dùng
 0 đồng. Không gọi dịch vụ AI trả phí nào.
+
+## Công trình mẫu → tính năng chính (02/12/2026)
+- Bỏ cờ `enablePortfolio`: luôn bật cho chủ thầu; đội thợ / giám sát / kế toán không thấy; "Tắt khẩn cấp" không còn tắt công trình mẫu. Nút **🏠 Công trình mẫu** ở trang Dự án + thẻ trong Cài đặt.
+- Đợt 2 (loại công trình + ảnh thực tế) đã lên app (PR #31).
+- Cinematic Tour tạm dừng theo quyết định chủ hệ thống (chờ video).
+
+## Lộ trình các tính năng "sắp có" (thứ tự đề xuất)
+| # | Tính năng | Làm gì | Phụ thuộc / cần chủ hệ thống |
+|---|---|---|---|
+| 1 | **Thiết kế & Trình diễn** (Design Manager) | Tab "Thiết kế" trong từng dự án: phương án A/B/C, mặt bằng, phối cảnh, hồ sơ kỹ thuật; phiên bản; đánh dấu phương án chốt; nguồn ảnh cho công trình mẫu và cổng khách | Không cần SQL mới (loại bản ghi mới, chỉ chủ thầu). Nền cho 2–5 |
+| 2 | **Cổng khách hàng mới** | Link khách có PIN + hạn dùng + chọn nội dung (tiến độ / thiết kế / tour / thanh toán), thu hồi từng link | Bảo mật thật cần máy chủ: 1 Supabase Edge Function kiểm PIN, cấp link tạm (signed URL) từ kho riêng tư |
+| 3 | **Góp ý & duyệt thiết kế** | Khách ghim góp ý lên phối cảnh / mặt bằng theo phòng, xác nhận phương án (lưu thời điểm, tên) | Cần 2 |
+| 4 | **Tham quan điện ảnh** | Bộ máy đã có; gắn tour vào dự án / công trình mẫu / cổng khách; video ở kho riêng tư | Cần video D5 / Flow không logo theo gói 7 cặp ảnh |
+| 5 | **Kết nối SketchUp / D5** | Plugin Ruby SketchUp xuất cảnh (camera) + ảnh + điểm nhìn → nhập vào Thiết kế; kịch bản camera D5 | Cài plugin trên máy có SketchUp |
+| 6 | **Tạo video bằng AI** | Gọi API video AI từ máy chủ (khóa không nằm trong app), hạn mức + duyệt chi phí trước mỗi lần | Tài khoản trả phí + duyệt ngân sách |
