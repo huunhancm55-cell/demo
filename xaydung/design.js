@@ -187,6 +187,58 @@ function dsChosenView(pid) {
   hydratePhotos(el);
   if ($('#dcShow', el)) $('#dcShow', el).onclick = () => dsShow(pid, [d.id]);
 }
+// ---------- Mốc tiến độ thiết kế ↔ tài liệu trong 🎨 Thiết kế ----------
+// Loại mốc theo giai đoạn / tên: mặt bằng, phối cảnh, duyệt 3D, hồ sơ, bàn giao hồ sơ
+function dsTaskKind(t) {
+  const g = t.group || '', n = t.name || '';
+  if (!/thiết kế|mặt bằng|phối cảnh|3d|hồ sơ/i.test(g)) return '';
+  if (/hồ sơ|kỹ thuật/i.test(g)) return /bàn giao/i.test(n) ? 'handover' : 'docs';
+  if (/phối cảnh|3d|cơ sở/i.test(g)) return /duyệt|chốt/i.test(n) ? 'approve' : 'render';
+  if (/mặt bằng|ý tưởng/i.test(g)) return 'plan';
+  return '';
+}
+const DS_SAFE = d => ['sent', 'chosen', 'old'].includes(d.status);
+// Ảnh / tệp thiết kế của một mốc. clientSafe: chỉ phương án đã gửi khách / đã chốt (cho link khách, báo cáo tuần)
+function dsTaskMat(t, clientSafe) {
+  const kind = dsTaskKind(t), out = { kind, photos: [], files: [], ref: null };
+  if (!kind || !(S.design || []).length) return out;
+  let recs;
+  if (t.dsRef) { const r = S.design.find(d => d.id === t.dsRef.id); recs = r ? [r] : []; out.ref = t.dsRef; }
+  else recs = dsLive(t.projectId).filter(d => d.status !== 'dropped').sort((a, b) => (b.status === 'chosen') - (a.status === 'chosen'));
+  if (clientSafe) recs = recs.filter(DS_SAFE);
+  const kinds = kind === 'plan' ? ['plan'] : kind === 'render' || kind === 'approve' ? ['render', 'interior', 'elev', 'section'] : [];
+  for (const d of recs) for (const i of d.items) {
+    if (i.photo && kinds.includes(i.kind)) out.photos.push(i.photo);
+    if (i.file && (kind === 'docs' || kind === 'handover') && !clientSafe) out.files.push(i.file);
+  }
+  out.photos = [...new Set(out.photos)].slice(0, 12);
+  return out;
+}
+const dsTaskOk = t => { const m = dsTaskMat(t); return m.photos.length > 0 || m.files.length > 0; };
+// Xong mốc duyệt 3D / bàn giao hồ sơ: ghi lại đúng phương án, phiên bản lúc đó
+function dsOnDone(t) {
+  const kind = dsTaskKind(t);
+  if (!(kind === 'approve' || kind === 'handover') || t.dsRef) return;
+  const d = dsLive(t.projectId).find(x => x.status === 'chosen') || dsLive(t.projectId).filter(x => x.status === 'sent').sort((a, b) => String(b.upd || '').localeCompare(String(a.upd || '')))[0];
+  if (d) t.dsRef = { id: d.id, name: d.name, v: d.version, at: today() };
+}
+function dsTaskStrip(t) {
+  if (!designOn()) return '';
+  const m = dsTaskMat(t);
+  if (!m.kind || (!m.photos.length && !m.files.length && !m.ref)) return '';
+  return `<button type="button" class="ds-strip" data-act="dsTaskView" data-id="${t.id}">🎨 ${m.ref ? `${esc(m.ref.name)} bản ${m.ref.v} · ` : ''}${m.photos.length ? `${m.photos.length} ảnh` : ''}${m.photos.length && m.files.length ? ' · ' : ''}${m.files.length ? `📄 ${m.files.length} tệp` : ''}</button>`;
+}
+function dsTaskView(id) {
+  const t = S.tasks.find(x => x.id === id); if (!t) return;
+  const m = dsTaskMat(t), own = t.files || [];
+  const el = openSheet(`<header><h2>${esc(t.name)}</h2><button class="btn sm" data-act="closeSheet" type="button">Đóng</button></header>
+    <div class="body"><p class="small muted mb">${esc(t.group)}${t.done ? ` · xong ${fdate(t.doneDate)}` : ''}${m.ref ? ` · <b>${m.kind === 'approve' ? 'Chủ nhà duyệt' : 'Bàn giao'}: ${esc(m.ref.name)} bản ${m.ref.v}</b>` : ''}</p>
+      ${m.photos.length ? `<div class="ds-items">${m.photos.map(ph => `<img class="ds-tv" data-ph="${ph}" data-act="viewPhoto" alt="">`).join('')}</div>` : ''}
+      ${m.files.length || own.length ? `<div class="mt">${[...m.files, ...own].map(f => `<button type="button" class="ds-file" style="min-height:44px;width:100%;margin-bottom:6px" data-act="openFile" data-id="${f.id}">📄 ${esc(f.name)}</button>`).join('')}</div>` : ''}
+      <p class="small muted mt">Ảnh / tệp lấy từ 🎨 Thiết kế${m.ref ? ' (đúng phương án, phiên bản lúc xong mốc)' : ''}. Khách chỉ thấy ảnh của phương án đã gửi khách / đã chốt.</p></div>
+    <footer><button class="btn primary" type="button" data-act="dsOpen" data-id="${t.projectId}">🎨 Mở Thiết kế</button></footer>`, true);
+  hydratePhotos(el);
+}
 // Báo cáo tuần: phương án đã gửi khách / đã chốt, đánh dấu cái được cập nhật trong tuần
 function dsWeek(pid, from, to) {
   if (!designOn()) return [];
@@ -205,4 +257,4 @@ async function dsLink(pid) {
   try { await navigator.clipboard.writeText(link); toast('Đã sao chép link — dán vào Zalo gửi khách'); } catch (e) { prompt('Sao chép link gửi khách:', link); }
   render();
 }
-if (typeof ACT !== 'undefined') Object.assign(ACT, { dsOpen: d => dsOpen(d.id), dsLink: d => dsLink(d.id), dsChosenView: d => dsChosenView(d.id) });
+if (typeof ACT !== 'undefined') Object.assign(ACT, { dsOpen: d => dsOpen(d.id), dsLink: d => dsLink(d.id), dsChosenView: d => dsChosenView(d.id), dsTaskView: d => dsTaskView(d.id) });
