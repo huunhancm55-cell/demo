@@ -253,8 +253,10 @@ function qTotal(q) {
   const disc = Math.round(sub * (+q.discount || 0) / 100), vat = Math.round((sub - disc) * (+q.vat || 0) / 100);
   return { raw, sub, disc, vat, total: sub - disc + vat, line, dz, minApplied };
 }
+// Khoản thu / chi phí thật của công ty (module Tài chính thêm bản ghi trả nợ, khoán, nháp… — màn hình cũ không đếm)
+const ledgerOk = c => (typeof finLedger === 'function' ? finLedger(c) : c.type === 'thu' || c.type === 'chi');
 function pMoney(pid) {
-  const c = S.costs.filter(x => x.projectId === pid);
+  const c = S.costs.filter(x => x.projectId === pid && ledgerOk(x));
   return { thu: sum(c.filter(x => x.type === 'thu'), x => x.amount), chi: sum(c.filter(x => x.type === 'chi'), x => x.amount) };
 }
 const badge = ([t, c]) => `<span class="badge ${c}">${t}</span>`;
@@ -469,7 +471,7 @@ const VIEWS = {
     const list = S.projects.filter(p => isArchived(p) === arch && (!arch || af === 'all' || p.status === af));
     const ids = new Set(list.map(p => p.id)), inList = c => ids.has(c.projectId);
     const active = list.filter(p => p.status === 'active').length;
-    const thu = sum(S.costs.filter(c => c.type === 'thu' && inList(c)), c => c.amount), chi = sum(S.costs.filter(c => c.type === 'chi' && inList(c)), c => c.amount);
+    const thu = sum(S.costs.filter(c => c.type === 'thu' && inList(c)), c => c.amount), chi = sum(S.costs.filter(c => c.type === 'chi' && inList(c) && ledgerOk(c)), c => c.amount);
     const seg = `<div class="row between wrap" style="gap:8px;align-items:flex-start"><div class="pseg" role="tablist"><button type="button" role="tab" class="${arch ? '' : 'on'}" aria-selected="${!arch}" data-act="pArch" data-id="">🏗 Đang thực hiện <span class="badge">${nOpen}</span></button><button type="button" role="tab" class="${arch ? 'on' : ''}" aria-selected="${arch}" data-act="pArch" data-id="1">🗄 Lưu trữ <span class="badge">${nArch}</span></button></div>${!arch && S.tasks.length ? '<button class="btn sm" type="button" data-act="allGantt">📊 Tiến độ tất cả công trình</button>' : ''}</div>`
       + (arch && nArch ? `<div class="chips">${[['all', 'Tất cả'], ['done', `✓ Hoàn thành (${S.projects.filter(p => p.status === 'done').length})`], ['paused', `⏸ Tạm dừng (${S.projects.filter(p => p.status === 'paused').length})`]].map(([k, v]) => `<button class="chip ${af === k ? 'on' : ''}" type="button" data-act="pArchF" data-id="${k}">${v}</button>`).join('')}</div>` : '');
     if (!list.length) return seg + (arch
@@ -537,7 +539,7 @@ const VIEWS = {
   },
 
   costs() {
-    const all = S.costs.filter(inScope);
+    const all = S.costs.filter(c => inScope(c) && ledgerOk(c));
     if (!all.length) return empty('💰', 'Chưa có khoản thu chi', 'Ghi nhanh từng khoản chi (vật tư, nhân công, thầu phụ…) và khoản thu từ chủ đầu tư để biết ngay lãi lỗ.',
       `<button class="btn primary" data-act="add">+ Thêm khoản</button>`);
     const thu = sum(all.filter(c => c.type === 'thu'), c => c.amount), chiL = all.filter(c => c.type === 'chi'), chi = sum(chiL, c => c.amount);
@@ -1198,7 +1200,7 @@ const ACT = {
   closeViewer: () => { $('#viewer').hidden = true; const i = $('#viewer img'); if (i.src.startsWith('blob:')) URL.revokeObjectURL(i.src); i.removeAttribute('src'); },
   printLogs, backup, sample: sampleData,
   restore: () => $('#restoreFile').click(),
-  csvCosts: () => download(`thu-chi-${S.ui.pid ? pname(S.ui.pid).replace(/[\\/:*?"<>|]/g, '') + '-' : ''}${today()}.xlsx`, costsXlsx(S.costs.filter(inScope).sort(byDateDesc))),
+  csvCosts: () => download(`thu-chi-${S.ui.pid ? pname(S.ui.pid).replace(/[\\/:*?"<>|]/g, '') + '-' : ''}${today()}.xlsx`, costsXlsx(S.costs.filter(c => inScope(c) && ledgerOk(c)).sort(byDateDesc))),
   wipe: async () => {
     const online = window.Sync?.signedIn();
     if (!confirm(online
