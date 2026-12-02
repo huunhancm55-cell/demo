@@ -11,36 +11,42 @@
   const base = `${server}/storage/v1/object/public/share/${token}/`;
   const img = id => `${base}${encodeURIComponent(id)}.jpg`;
   const safeUrl = u => (/^https:\/\//i.test(u || '') ? u : '');
-  let D = null, filter = '';
+  let D = null, filter = '', fkind = '';
+  const KINDS = { tk: 'Thiết kế', tc: 'Thi công', tktc: 'Thiết kế & thi công' };
+  const BY = { tk: 'Thiết kế bởi', tc: 'Thi công bởi', tktc: 'Thiết kế & thi công bởi' };
 
   const hashFor = key => `#${token}${alt ? '&s=' + encodeURIComponent(alt) : ''}${key ? '&i=' + encodeURIComponent(key) : ''}`;
   function list() {
-    const items = D.items.filter(i => !filter || i.style === filter), styles = [...new Set(D.items.map(i => i.style).filter(Boolean))];
+    const items = D.items.filter(i => (!filter || i.style === filter) && (!fkind || i.kind === fkind || (fkind !== 'tktc' && i.kind === 'tktc'))),
+      styles = [...new Set(D.items.map(i => i.style).filter(Boolean))], kinds = Object.keys(KINDS).filter(k => D.items.some(i => i.kind === k));
+    const nk = k => D.items.filter(i => i.kind === k || (k !== 'tktc' && i.kind === 'tktc')).length;
     document.title = `Công trình mẫu – ${D.company.name || 'Hữu Nhân'}`;
     $('#app').innerHTML = `<header class="top"><img src="logo.png" alt=""><div><b>HỮU NHÂN</b><span>${esc(D.company.name)}</span></div>
         ${D.company.phone ? `<div class="ph"><span>Hotline / Zalo</span><strong>${esc(D.company.phone)}</strong></div>` : ''}</header>
       <h1>Công trình mẫu</h1>
-      ${D.intro ? `<p class="intro">${esc(D.intro)}</p>` : `<p class="intro">${D.items.length} công trình do ${esc(D.company.name || 'công ty')} thiết kế. Chạm vào từng công trình để xem ảnh và thông tin.</p>`}
+      ${D.intro ? `<p class="intro">${esc(D.intro)}</p>` : `<p class="intro">${D.items.length} công trình do ${esc(D.company.name || 'công ty')} thực hiện. Chạm vào từng công trình để xem ảnh và thông tin.</p>`}
+      ${kinds.length > 1 ? `<div class="chips" role="group" aria-label="Lọc theo hạng mục"><button type="button" data-fk="" class="${fkind ? '' : 'on'}">Tất cả hạng mục</button>${kinds.map(k => `<button type="button" data-fk="${k}" class="${fkind === k ? 'on' : ''}">${KINDS[k]} (${nk(k)})</button>`).join('')}</div>` : ''}
       ${styles.length > 1 ? `<div class="chips" role="group" aria-label="Lọc theo phong cách"><button type="button" data-f="" class="${filter ? '' : 'on'}">Tất cả (${D.items.length})</button>${styles.map(s => `<button type="button" data-f="${esc(s)}" class="${filter === s ? 'on' : ''}">${esc(s)} (${D.items.filter(i => i.style === s).length})</button>`).join('')}</div>` : ''}
-      <div class="grid">${items.map(i => `<button type="button" class="item" data-i="${esc(i.key)}"><div class="ph"><img loading="lazy" src="${img(i.cover)}" alt="${esc(i.title)}"><span class="n">${i.photos.length} ảnh${i.tour ? ' · 3D' : ''}</span></div>
-        <h2>${esc(i.title)}</h2><p>${[i.scale, i.style, i.place].filter(Boolean).map(esc).join(' · ')}</p></button>`).join('')}</div>
+      <div class="grid">${items.map(i => `<button type="button" class="item" data-i="${esc(i.key)}"><div class="ph"><img loading="lazy" src="${img(i.cover)}" alt="${esc(i.title)}">${KINDS[i.kind] ? `<span class="k">${KINDS[i.kind]}</span>` : ''}<span class="n">${i.photos.length} ảnh${i.tour ? ' · 3D' : ''}</span></div>
+        <h2>${esc(i.title)}</h2><p>${[i.scale, i.style, i.place].filter(Boolean).map(esc).join(' · ')}</p></button>`).join('') || '<p class="empty">Không có công trình phù hợp.</p>'}</div>
       <p class="foot">© ${esc(D.company.name)}${D.updated ? ` · cập nhật ${new Date(D.updated).toLocaleDateString('vi-VN')}` : ''}</p>`;
   }
   function detail(key) {
     const i = D.items.find(x => x.key === key);
     const dt = $('#dt');
     if (!i) { dt.hidden = true; document.body.style.overflow = ''; return; }
-    const specs = [['Quy mô', i.scale], ['Phong cách', i.style], ['Kích thước đất', i.land], ['Diện tích sàn', i.floorArea ? `${i.floorArea} m²` : ''], ['Khu vực', i.place], ['Năm', i.year]].filter(x => x[1]);
+    const real = new Set(i.real || []), tag = id => (real.size ? `<span class="tg${real.has(id) ? ' r' : ''}">${real.has(id) ? 'Ảnh thực tế' : 'Phối cảnh'}</span>` : '');
+    const specs = [['Hạng mục', KINDS[i.kind]], ['Quy mô', i.scale], ['Phong cách', i.style], ['Kích thước đất', i.land], ['Diện tích sàn', i.floorArea ? `${i.floorArea} m²` : ''], ['Khu vực', i.place], ['Năm', i.year]].filter(x => x[1]);
     dt.innerHTML = `<div class="dt-bar"><button type="button" class="btn" data-back aria-label="Quay lại danh sách">← Danh sách</button><span class="t">${esc(i.title)}</span></div>
-      <div class="gal" id="gal" tabindex="0" aria-label="Ảnh công trình">${i.photos.map((p, n) => `<figure><img ${n > 1 ? 'loading="lazy" ' : ''}src="${img(p)}" alt="${esc(i.title)} – ảnh ${n + 1}"></figure>`).join('')}</div>
+      <div class="gal" id="gal" tabindex="0" aria-label="Ảnh công trình">${i.photos.map((p, n) => `<figure><img ${n > 1 ? 'loading="lazy" ' : ''}src="${img(p)}" alt="${esc(i.title)} – ${real.has(p) ? 'ảnh thực tế' : 'ảnh'} ${n + 1}">${tag(p)}</figure>`).join('')}</div>
       ${i.photos.length > 1 ? `<div class="galnav"><button type="button" data-g="-1" aria-label="Ảnh trước">‹</button><span id="gpos">1 / ${i.photos.length}</span><button type="button" data-g="1" aria-label="Ảnh sau">›</button></div>
-      <div class="ths">${i.photos.map((p, n) => `<button type="button" data-t="${n}" class="${n ? '' : 'on'}" aria-label="Ảnh ${n + 1}"><img loading="lazy" src="${img(p)}" alt=""></button>`).join('')}</div>` : ''}
+      <div class="ths">${i.photos.map((p, n) => `<button type="button" data-t="${n}" class="${n ? '' : 'on'}" aria-label="Ảnh ${n + 1}"><img loading="lazy" src="${img(p)}" alt="">${real.has(p) ? '<b class="rd" title="Ảnh thực tế"></b>' : ''}</button>`).join('')}</div>` : ''}
       <div class="info"><h2>${esc(i.title)}</h2>
         ${specs.length ? `<div class="specs">${specs.map(([k, v]) => `<div><small>${k}</small><b>${esc(v)}</b></div>`).join('')}</div>` : ''}
         ${i.summary ? `<p class="sum">${esc(i.summary)}</p>` : ''}
         <div class="cta">${safeUrl(i.tour) ? `<a class="btn pri" href="${esc(safeUrl(i.tour))}" target="_blank" rel="noopener noreferrer">🎬 Tham quan 3D</a>` : ''}
           ${D.company.phone ? `<a class="btn" href="tel:${esc(D.company.phone.replace(/\s/g, ''))}">📞 Gọi tư vấn</a><span class="phn">Hotline / Zalo: <strong>${esc(D.company.phone)}</strong></span>` : ''}</div>
-        <p class="foot">Thiết kế bởi ${esc(D.company.name)}</p></div>`;
+        <p class="foot">${BY[i.kind] || 'Thực hiện bởi'} ${esc(D.company.name)}</p></div>`;
     dt.hidden = false; dt.scrollTop = 0; document.body.style.overflow = 'hidden';
     const gal = $('#gal'), n = i.photos.length;
     const cur = () => Math.round(gal.scrollLeft / gal.clientWidth);
@@ -61,8 +67,9 @@
     detail(k || '');
   }
   document.addEventListener('click', e => {
-    const f = e.target.closest('[data-f]'), it = e.target.closest('.item');
+    const f = e.target.closest('[data-f]'), k = e.target.closest('[data-fk]'), it = e.target.closest('.item');
     if (f) { filter = f.dataset.f; list(); }
+    if (k) { fkind = k.dataset.fk; list(); }
     if (it) location.hash = hashFor(it.dataset.i);
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#dt').hidden) location.hash = hashFor(''); });

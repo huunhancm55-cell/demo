@@ -64,6 +64,11 @@ Cập nhật lần cuối: 01/12/2026 (lượt 2).
 - Theo ý chủ hệ thống: cắt lấy 4,4 s đầu (trước chỗ biến hình), làm chậm dần 1 s cuối → đoạn 5,4 s; khung cuối làm điểm nhìn trung gian mới "Trước cổng" (16:9) nên chuyển cảnh liền mạch. Đã gắn vào tour xem trước (V01, 2 chiều), kiểm thử máy tính + iPhone đạt. Còn logo Veo → chưa dùng cho khách.
 - Hướng: D5 cho các đoạn chính; nếu dùng AI chỉ cho cặp ảnh render cùng góc / cùng chi tiết (ảnh đầu – cuối dựng từ một mô hình).
 
+## Triển khai thực tế (02/12)
+- PR #30 đã merge. Chủ hệ thống bật cờ, nhập 2 công trình mẫu: Biệt thự vườn Địa Trung Hải (17 ảnh) và Nhà phố tân cổ điển 3,2 m (13 ảnh: phối cảnh + 3 ảnh thực tế + nội thất). Link khách hoạt động, đã kiểm tra trên iPhone giả lập.
+- Đợt 2 (theo yêu cầu): loại công trình Thiết kế / Thi công / Thiết kế & thi công + đánh dấu ảnh thực tế. Kiểm thử t35 21/21.
+- Sau khi merge đợt 2: chủ hệ thống mở từng công trình → chọn loại, bấm 📷 trên ảnh thực tế → Lưu → Cập nhật link.
+
 ## Chờ chủ hệ thống
 1. Xem bản trình diễn trên iPhone / Android / mở từ Zalo. Đánh giá cảm giác chuyển cảnh (tốc độ, độ mượt, góc máy) so với video tham khảo.
 2. Sao lưu dữ liệu thật (BACKUP.md bước 1–5) rồi báo "đã sao lưu".
