@@ -4,7 +4,7 @@
    killSwitch = tắt khẩn cấp: mọi cờ coi như tắt, chức năng cũ chạy bình thường. */
 const HNAX_FLAGS = [
   ['enableCostControl', 'Tài chính & chi phí', 'Ngân sách, nhật ký chi phí, tổ đội, công nợ, lãi / lỗ dự báo từng công trình (chỉ chủ thầu)', true],
-  ['enableDesignManager', 'Thiết kế & Trình diễn', 'Quản lý phương án, mặt bằng, phối cảnh theo dự án', false],
+  ['enableDesignManager', 'Thiết kế & Trình diễn', 'Phương án, mặt bằng, phối cảnh, hồ sơ theo dự án; chốt phương án; trình diễn toàn màn hình (chỉ chủ thầu)', true],
   ['enableCinematicTour', 'Tham quan điện ảnh', 'Video chuyển cảnh giữa các phòng', false],
   ['enableClientPortalV2', 'Cổng khách hàng mới', 'Link khách có PIN, thời hạn, chọn nội dung', false],
   ['enableDesignFeedback', 'Góp ý & duyệt thiết kế', 'Khách góp ý theo phòng, xác nhận phương án', false],
