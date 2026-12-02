@@ -21,6 +21,9 @@
       const mp4 = document.createElement('video').canPlayType('video/mp4; codecs="avc1.640028"');
       this.fmt = opt.format || (mp4 ? 'mp4' : 'webm');
       this.aspect = (manifest.aspect || [16, 9])[0] / (manifest.aspect || [16, 9])[1];
+      // Tốc độ chuyển cảnh: 1 = như video gốc; 1.4 ≈ thời gian còn 70% (áp cho video, ảnh mờ dần và thời gian dừng khi tham quan tự động)
+      this.speed = Math.min(2, Math.max(0.5, +(opt.speed || manifest.speed || 1)));
+      this.el.style.setProperty('--hnt-fade', Math.round(550 / this.speed) + 'ms');
       this.build();
     }
     url(f) { return /^(https?:|blob:|data:)/.test(f) ? f : this.base + f; }
@@ -112,7 +115,7 @@
       this.applyFocal(next, sc);
       if (fade) {
         next.classList.add('on'); next.classList.add('fade'); curEl.classList.add('fade');
-        await wait(20); curEl.classList.remove('on'); await wait(560);
+        await wait(20); curEl.classList.remove('on'); await wait(Math.round(560 / this.speed));
         next.classList.remove('fade'); curEl.classList.remove('fade');
       } else { next.classList.add('on'); curEl.classList.remove('on'); }
       this.top = 1 - this.top;
@@ -152,6 +155,7 @@
     // Phát video; trình duyệt chặn tự phát (iPhone chế độ nguồn điện thấp) thì xin người xem chạm một lần
     async tryPlay(v, skipP) {
       this._starting = v;
+      try { v.playbackRate = this.speed; v.defaultPlaybackRate = this.speed; } catch (_) {}
       try { await v.play(); return true; }
       catch (err) {
         if (err && err.name === 'AbortError') { try { await v.play(); return true; } catch (_) {} }
@@ -228,7 +232,7 @@
       if (!ff) { v.pause(); v.removeEventListener('waiting', waiting); v.removeEventListener('playing', playing); return this.fallback(e, 'Không hiện được khung hình video'); }
       // Có khung hình đầu: hiện video, ẩn ảnh (giống hệt nhau nên không thấy đổi)
       this.showing = v; v.classList.add('on'); this.showStillLayer(false);
-      requestAnimationFrame(() => { v.style.transition = `object-position ${e.dur || 4}s ease-in-out`; v.style.objectPosition = `${f1[0] * 100}% ${f1[1] * 100}%`; });
+      requestAnimationFrame(() => { v.style.transition = `object-position ${(e.dur || 4) / this.speed}s ease-in-out`; v.style.objectPosition = `${f1[0] * 100}% ${f1[1] * 100}%`; });
       // Video đứng quá lâu khi mạng yếu → dự phòng
       let stall = 0; const guard = setInterval(() => { if (!v.paused && v.readyState < 3) { if ((stall += 500) > 8000) this._skipOne && this._skipOne('stall'); } else stall = 0; }, 500);
       const why = await ended;
@@ -266,7 +270,7 @@
       if (i < 0) { await this.goTo(route[0]); i = 0; }
       if (i >= route.length - 1) { await this.goTo(route[0]); i = 0; }
       for (let k = i + 1; k < route.length && g.on; k++) {
-        await wait(this.opt.dwell != null ? this.opt.dwell : 2200);
+        await wait(this.opt.dwell != null ? this.opt.dwell : Math.round(2200 / this.speed));
         if (!g.on) break;
         await this.goTo(route[k]);
       }

@@ -10,7 +10,7 @@
 .hnt-v.on { opacity: 1; }
 .hnt-still { z-index: 2; }
 .hnt-still.on { opacity: 1; }
-.hnt-still.fade { transition: opacity .55s ease; }
+.hnt-still.fade { transition: opacity var(--hnt-fade, .55s) ease; }
 /* Hotspot */
 .hnt-hs { position: absolute; inset: 0; z-index: 3; transition: opacity .35s ease; }
 .hnt-hs.hide, .hnt.moving .hnt-hs { opacity: 0; pointer-events: none; }
