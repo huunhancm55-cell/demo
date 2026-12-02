@@ -459,6 +459,7 @@ function crewProjects() {
     return `<div class="card pcard">${cover ? `<img class="cover" data-ph="${cover}" data-act="viewPhoto" alt="Phối cảnh ${esc(p.name)}">` : ''}
       <div class="row between tap" data-act="openProgress" data-id="${p.id}"><div class="grow"><div class="bold clip">${esc(p.name)}</div><div class="small muted clip">${esc(p.address || '')}</div></div>${badge(P_STATUS[p.status] || P_STATUS.prep)}</div>
       ${window.progressSummaryHTML ? progressSummaryHTML(p) : ''}
+      ${typeof dsChosenBtnHTML === 'function' ? dsChosenBtnHTML(p) : ''}
       ${typeof attendBtnHTML === 'function' ? attendBtnHTML(p) : ''}
       <div class="row wrap mt" style="column-gap:16px"><button class="linkbtn" data-act="openProgress" data-id="${p.id}">${tasksOf(p.id).length ? 'Cập nhật tiến độ' : 'Chưa có kế hoạch tiến độ'}</button><button class="linkbtn" data-act="go" data-id="${p.id}" data-tab="logs">Nhật ký (${nl})</button></div></div>`;
   }).join('')}</div>`;
@@ -511,6 +512,7 @@ const VIEWS = {
           <button class="linkbtn" data-act="go" data-id="${p.id}" data-tab="costs">Chi phí</button>
           <button class="linkbtn" data-act="go" data-id="${p.id}" data-tab="docs">Hồ sơ (${S.docs.filter(d => d.projectId === p.id).length})</button>
           ${typeof designLinkHTML === 'function' ? designLinkHTML(p) : ''}
+          ${p.status === 'active' && typeof dsChosen === 'function' && dsChosen(p.id) ? `<button class="linkbtn" data-act="dsChosenView" data-id="${p.id}">📐 Thiết kế đã chốt</button>` : ''}
           ${window.progressLinkLabel ? `<button class="linkbtn" data-act="openProgress" data-id="${p.id}">${progressLinkLabel(p)}</button>` : ''}
           ${arch ? `<button class="linkbtn" data-act="unarchive" data-id="${p.id}">↩ Đưa về đang thực hiện</button>` : `<button class="linkbtn muted-link" data-act="archive" data-id="${p.id}">🗄 Lưu trữ</button>`}
         </div>${arch && p.end ? `<div class="small muted mt">${p.status === 'done' ? 'Hoàn thành' : 'Tạm dừng từ'} ${fdate(p.end)}</div>` : ''}</div>`;

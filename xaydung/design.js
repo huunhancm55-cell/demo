@@ -166,6 +166,27 @@ function dsShare(pid) {
     items: d.items.filter(i => i.photo && n++ < 40).map(i => ({ k: DS_KIND[i.kind] || '', t: i.title || '', r: i.room || '', ph: i.photo })),
   })).filter(d => d.items.length);
 }
+// ---------- Thiết kế đã chốt (chỉ xem): chủ thầu + đội thi công ----------
+const dsChosen = pid => (S.design || []).find(d => d.projectId === pid && d.status === 'chosen');
+function dsChosenBtnHTML(p) {
+  const d = dsChosen(p.id);
+  return d ? `<div class="mt"><button class="btn sm ds-chosen-btn" data-act="dsChosenView" data-id="${p.id}">📐 Thiết kế đã chốt · ${esc(d.name)}</button></div>` : '';
+}
+function dsChosenView(pid) {
+  const d = dsChosen(pid), p = proj(pid);
+  if (!d) return toast('Chưa có phương án thiết kế đã chốt');
+  const groups = Object.keys(DS_KIND).map(k => [k, d.items.filter(i => i.kind === k)]).filter(([, l]) => l.length);
+  const el = openSheet(`<header><h2>📐 Thiết kế đã chốt</h2><button class="btn sm" data-act="closeSheet" type="button">Đóng</button></header>
+    <div class="body"><p class="mb"><b>${esc(p ? p.name : '')}</b><br><span class="small muted">${esc(d.name)} · bản ${d.version} · ${DS_STAGE[d.stage] || ''}${d.chosenAt ? ` · chốt ${new Date(d.chosenAt).toLocaleDateString('vi-VN')}` : ''}</span></p>
+      ${d.note ? `<p class="small mb">${esc(d.note)}</p>` : ''}
+      ${groups.map(([k, l]) => `<div class="mb"><div class="bold small mb">${DS_KIND[k]} (${l.length})</div><div class="ds-items">${l.map(i => i.photo
+        ? `<figure class="ds-it ro"><img data-ph="${i.photo}" data-act="viewPhoto" alt="${esc(i.title || DS_KIND[k])}"><figcaption class="small">${esc([i.title, i.room].filter(Boolean).join(' · '))}</figcaption></figure>`
+        : `<button type="button" class="ds-file" data-act="openFile" data-id="${i.file.id}">📄 ${esc(i.file.name)}</button>`).join('')}</div></div>`).join('') || '<p class="muted">Phương án chưa có ảnh / tệp.</p>'}
+      <p class="small muted">Thi công theo đúng phương án này. Thay đổi so với thiết kế cần lập phiếu phát sinh.</p></div>
+    <footer>${d.items.some(i => i.photo) ? `<button class="btn primary" type="button" id="dcShow">▶ Trình diễn</button>` : ''}</footer>`, true);
+  hydratePhotos(el);
+  if ($('#dcShow', el)) $('#dcShow', el).onclick = () => dsShow(pid, [d.id]);
+}
 // Báo cáo tuần: phương án đã gửi khách / đã chốt, đánh dấu cái được cập nhật trong tuần
 function dsWeek(pid, from, to) {
   if (!designOn()) return [];
@@ -184,4 +205,4 @@ async function dsLink(pid) {
   try { await navigator.clipboard.writeText(link); toast('Đã sao chép link — dán vào Zalo gửi khách'); } catch (e) { prompt('Sao chép link gửi khách:', link); }
   render();
 }
-if (typeof ACT !== 'undefined') Object.assign(ACT, { dsOpen: d => dsOpen(d.id), dsLink: d => dsLink(d.id) });
+if (typeof ACT !== 'undefined') Object.assign(ACT, { dsOpen: d => dsOpen(d.id), dsLink: d => dsLink(d.id), dsChosenView: d => dsChosenView(d.id) });

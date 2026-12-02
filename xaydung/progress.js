@@ -532,6 +532,7 @@ function openProgress(pid) {
   const $p = s => $(s, el);
   let filter = 'all', openGroups = null, payOpen = false, tab = 'plan', repWeek = weekStartOf(today());
   const crew = isCrew(), sup = isSup(), SUP_TABS = ['plan', 'acc', 'rep'];
+  const chosenHTML = () => (typeof dsChosen === 'function' && dsChosen(pid) ? `<button type="button" class="ds-chosen-bar" data-act="dsChosenView" data-id="${pid}">📐 <b>Thiết kế đã chốt:</b> ${esc(dsChosen(pid).name)} (bản ${dsChosen(pid).version}) — bấm để xem phối cảnh, mặt bằng, bản vẽ</button>` : '');
   const tabsHTML = () => {
     if (crew && !sup) return '';
     const w = accWaiting(pid).length, n = changesOf(pid).length;
@@ -778,7 +779,7 @@ function openProgress(pid) {
     for (const t of list) { let g = groups.find(x => x.name === t.group); if (!g) groups.push(g = { name: t.group, items: [] }); g.items.push(t); }
     if (!openGroups) openGroups = new Set(groups.filter(g => g.items.some(t => !t.done)).slice(0, 3).map(g => g.name));
     const show = t => filter === 'all' || (filter === 'todo' && !t.done) || (filter === 'late' && taskState(t, td) === 'late');
-    $p('#pgBody').innerHTML = tabsHTML() + `<div class="stats three">
+    $p('#pgBody').innerHTML = tabsHTML() + chosenHTML() + `<div class="stats three">
         <div class="stat"><div class="k">Hoàn thành</div><div class="v">${st.pct}% <span class="small muted">· ${st.done}/${list.length} mốc</span></div><div class="bar mt"><i class="ok" style="width:${st.pct}%"></i></div></div>
         <div class="stat"><div class="k">Dự kiến xong</div><div class="v">${fdate(st.finish)}</div></div>
         <div class="stat"><div class="k">Trễ</div><div class="v ${st.late ? 'neg' : 'pos'}">${st.late ? `${st.late} mốc · ${st.lateDays} ngày` : 'Đúng tiến độ'}</div></div>
