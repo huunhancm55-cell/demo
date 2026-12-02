@@ -268,7 +268,7 @@ const isCrew = () => !!(window.Sync && Sync.role && ['crew', 'supervisor'].inclu
 const isSup = () => !!(window.Sync && Sync.role && Sync.role() === 'supervisor');
 const ROLE_NAME = { owner: 'Chủ thầu', supervisor: 'Giám sát', crew: 'Cai thợ / đội thợ', accountant: 'Kế toán' };
 // Kế toán: Tài chính, Hồ sơ, Cài đặt (máy chủ chỉ cho ghi chứng từ / thu chi / chấm công)
-const ACCT_TABS = ['today', 'costs', 'docs', 'settings'];
+const ACCT_TABS = ['costs', 'docs', 'settings'];
 const isAcct = () => !!(window.Sync && Sync.role && Sync.role() === 'accountant');
 
 // ---------- Màn hình đăng nhập khi mở app ----------

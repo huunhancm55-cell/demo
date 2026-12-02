@@ -79,9 +79,10 @@ function fqOk(id) {
     e.preventDefault();
     const base = { projectId: x.projectId, date: today(), type: 'chi', fin: 1, at: new Date().toISOString(), freqId: x.id, payer: 'co' }, ids = [];
     if (x.kind === 'mat') {
-      const st = $('#foSt', el).value, vendor = $('#foV', el).value.trim();
+      const st = $('#foSt', el).value, vendor = $('#foV', el).value.trim(), prices = x.items.map((i, k) => num($(`[data-k="${k}"]`, el).value));
+      if (prices.some(p => !p)) return toast('Nhập đơn giá cho từng vật tư');
       for (const [k, i] of x.items.entries()) {
-        const price = num($(`[data-k="${k}"]`, el).value); if (!price) return toast('Nhập đơn giá cho từng vật tư');
+        const price = prices[k];
         const amount = Math.round(price * (+i.qty || 1)), c = { id: uid(), ...base, grp: 'VL', cat: 'Vật tư', desc: i.name, vendor, qty: i.qty, unit: i.unit, price, amount, st, paidNow: 0 };
         S.costs.push(c); ids.push(c.id);
       }
@@ -89,7 +90,11 @@ function fqOk(id) {
       const amount = num($('#foA', el).value), pay = $('#foP', el).value, grp = $('#foG', el).value; if (!amount) return toast('Nhập số tiền');
       const c = { id: uid(), ...base, date: x.date, grp, cat: FIN_CAT[grp], desc: x.desc || 'Chi phí hiện trường', vendor: x.vendor || '', amount, st: 'used', paidNow: pay === 'full' ? amount : 0, note: x.note || '' };
       S.costs.push(c); ids.push(c.id);
-      if (pay.startsWith('adv:')) { const a = S.costs.find(r => r.id === pay.slice(4)); a.allocs = [...(a.allocs || []), { ref: 'c:' + c.id, amount }]; }
+      if (pay.startsWith('adv:')) {
+        const a = S.costs.find(r => r.id === pay.slice(4)), left = (finAdvOpen(a.projectId).find(o => o.rec.id === a.id) || { left: 0 }).left, v = Math.max(0, Math.min(amount, left));
+        if (v) a.allocs = [...(a.allocs || []), { ref: 'c:' + c.id, amount: v }];
+        if (v < amount) toast(`Tạm ứng chỉ còn ${money(left)} — phần ${money(amount - v)} ghi là chưa trả`);
+      }
     }
     Object.assign(x, { status: 'done', costIds: ids, ans: { at: new Date().toISOString(), by: meName(), note: $('#foN', el).value.trim() } });
     closeSheet(); save(); render(); toast(`Đã duyệt — ${ids.length} phiếu chi`);
@@ -111,7 +116,7 @@ function finMatOp(id, op) {
     if (!part || part > whole + 1e-9) return toast(`Nhập số từ 0 tới ${q ? fmt(q) : money(c.amount)}`);
     const k = part / whole, note = $('#fmN', el).value.trim(), hist = { at: new Date().toISOString(), v: { amount: c.amount, qty: c.qty, st: c.st, projectId: c.projectId }, why: FM_OP[op] + (note ? ': ' + note : '') };
     const share = f => Math.round((+c[f] || 0) * k);
-    const piece = { id: uid(), ...c, hist: [], docId: c.docId, amount: share('amount'), vat: share('vat'), paidNow: c.paidNow === undefined ? undefined : share('paidNow'), qty: q ? part : '', splitOf: c.id, at: new Date().toISOString(), note };
+    const piece = { ...c, id: uid(), hist: [], docId: c.docId, amount: share('amount'), vat: share('vat'), paidNow: c.paidNow === undefined ? undefined : share('paidNow'), qty: q ? part : '', splitOf: c.id, at: new Date().toISOString(), note };
     const shrink = () => { c.amount -= piece.amount; c.vat = (+c.vat || 0) - piece.vat; if (c.paidNow !== undefined) c.paidNow = (+c.paidNow || 0) - (piece.paidNow || 0); if (q) c.qty = Math.round((q - part) * 1e6) / 1e6; c.hist = [...(c.hist || []), hist]; };
     if (op === 'ret') { shrink(); toast('Đã ghi trả hàng — giảm giá trị và công nợ'); }
     else {
@@ -121,6 +126,8 @@ function finMatOp(id, op) {
         if (op === 'xfer') { const to = $('#fmP', el).value; if (!to) return toast('Chọn công trình nhận'); Object.assign(piece, { projectId: to, st: c.st === 'order' ? 'order' : 'stock', xferFrom: c.projectId, desc: (c.desc || '') + ' (điều chuyển)' }); }
         else Object.assign(piece, { st: 'used', loss: op === 'loss' || undefined, desc: (c.desc || '') + (op === 'loss' ? ' (hao hụt)' : '') });
         S.costs.push(piece);
+        // Phần đã trả bằng các lần trả tiền / tạm ứng (đối trừ vào phiếu gốc) chia theo tỷ lệ sang phiếu mới
+        for (const pay of S.costs) if (pay.type === 'pay' && !pay.void) for (const al of [...(pay.allocs || [])]) if (al.ref === 'c:' + c.id) { const mv = Math.round(al.amount * k); if (mv) { al.amount -= mv; pay.allocs.push({ ref: 'c:' + piece.id, amount: mv }); } }
       }
       toast('Đã lưu');
     }

@@ -62,6 +62,8 @@ http.createServer((req, res) => {
     const attSees = r => sup && r.data && ((r.kind === 'attend' && me.projects.includes(r.data.projectId)) || (r.kind === 'workers' && (r.data.projects || []).some(x => me.projects.includes(x))));
     const attWrite = (r, old) => sup && !r.deleted && r.data && (r.kind === 'attend' ? me.projects.includes(r.data.projectId) && !('ok' in r.data) && (!old || (old.data && me.projects.includes(old.data.projectId) && !('ok' in old.data))) : r.kind === 'workers' ? !old && (r.data.projects || []).some(x => me.projects.includes(x)) : false);
     const sel = list => {
+      const idq = u.searchParams.get('id');
+      if (idq && idq.startsWith('eq.')) list = list.filter(r => r.id === idq.slice(3));
       const gt = u.searchParams.get('updated_at');
       if (gt && gt.startsWith('gt.')) { const t = Date.parse(gt.slice(3)); list = list.filter(r => Date.parse(r.updated_at.replace(/(\.\d{3})\d+/, '$1')) > t); }
       list.sort((a, b) => a.updated_at < b.updated_at ? -1 : a.updated_at > b.updated_at ? 1 : a.id < b.id ? -1 : 1);
