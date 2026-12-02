@@ -1,5 +1,15 @@
 # CHANGELOG — HN Architectural Experience
 
+## [Đợt 2] 02/12/2026 — Công trình mẫu: loại công trình + ảnh thực tế
+### Thêm
+- `portfolio.js`: chọn **Công ty đã làm**: Thiết kế / Thi công / Thiết kế & thi công (trường `showcase.kind`, bấm lại để bỏ chọn). Nút 📷 trên từng ảnh đánh dấu **ảnh chụp thực tế** (`showcase.real`). Nút thêm ảnh đổi thành "Thêm ảnh".
+- `mau.js` / `mau.html`: nhãn loại trên ảnh bìa; hàng lọc **hạng mục** (lọc "Thiết kế" / "Thi công" gồm cả công trình thiết kế & thi công); dòng "Hạng mục" trong thông số; nhãn "Ảnh thực tế / Phối cảnh" trên ảnh lớn + chấm trên ảnh nhỏ (chỉ khi công trình có ảnh thực tế); chân trang theo loại; lời mặc định "… thực hiện"; báo "Không có công trình phù hợp" khi lọc rỗng.
+- `sw.js`: CACHE `qlxd-v37`.
+### Tương thích
+- Công trình đã nhập trước đây (chưa có loại) hiển thị như cũ, không nhãn. Không đổi cấu trúc dữ liệu cũ, không SQL.
+### Rollback
+- Cấp 1: tắt cờ / tắt khẩn cấp. Cấp 2: revert PR.
+
 ## [GĐ 01b] 01/12/2026 (lượt 2) — nhánh `feature/hn-architectural-experience`
 ### Sửa
 - `tour-player.js`: iPhone không thấy chuyển cảnh (Safari bỏ qua preload → chờ 12 s rồi rơi về ảnh mờ dần). Nay tải trọn đoạn video vào bộ nhớ, phát ngay khi tải xong, nút "Chạm để xem chuyển cảnh" khi bị chặn tự phát; mở khóa video ở lần chạm đầu.

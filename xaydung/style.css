@@ -628,4 +628,8 @@ body.gated > *:not(#gate):not(#toast):not(script) { visibility: hidden; }
 .pf-ph:not(.on) i { display: none; }
 .pf-star { position: absolute; right: 4px; top: 4px; width: 32px; height: 32px; border-radius: 50%; border: 0; background: rgba(0, 0, 0, .45); color: #fff; font-size: 16px; cursor: pointer; }
 .pf-ph.cover .pf-star { background: var(--sun); color: #1a1206; }
+.pf-real { position: absolute; right: 4px; bottom: 4px; width: 32px; height: 32px; border-radius: 50%; border: 0; background: rgba(0, 0, 0, .45); font-size: 15px; cursor: pointer; filter: grayscale(1); opacity: .75; }
+.pf-real.on { background: var(--accent); filter: none; opacity: 1; }
+.pf-ph:not(.on) .pf-real { display: none; }
+.pf-kind { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 520px) { .pf-row { flex-wrap: wrap; } .pf-acts { width: 100%; justify-content: flex-end; } }

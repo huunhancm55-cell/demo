@@ -1,0 +1,75 @@
+// Công trình mẫu đợt 2: loại công trình (Thiết kế / Thi công / Thiết kế & thi công) + đánh dấu ảnh thực tế
+const { chromium, devices } = require('playwright');
+const SP = process.argv[2] || '.', APP = 'http://localhost:8765/index.html', SRV = 'http://localhost:8766';
+const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
+(async () => {
+  const b = await chromium.launch(), errs = [];
+  const W = await (await b.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+  W.on('pageerror', e => errs.push('owner: ' + e.message)); W.on('dialog', d => d.accept());
+  await W.goto(APP); await W.evaluate(srv => localStorage.setItem('qlxd-sb', JSON.stringify({ url: srv, key: 'k'.repeat(40) })), SRV); await W.reload();
+  await W.click('text=Xem thử dữ liệu mẫu');
+  await W.click('#nav >> text=Cài đặt'); await W.waitForTimeout(300);
+  await W.fill('#sbEmail', 'chu@test.vn'); await W.fill('#sbPass', 'matkhau123'); await W.click('#sbLogin button[type=submit]'); await W.waitForSelector('#syncChip.ok', { timeout: 15000 });
+  await W.click('#hnaxCard summary').catch(() => {});
+  await W.click('[data-act=hnaxFlag][data-id=enablePortfolio]'); await W.waitForSelector('#pfCard');
+  await W.click('[data-act=openPortfolio]'); await W.waitForSelector('#pfAdd');
+  const add = async (title, style, kind, files, realIdx) => {
+    await W.click('#pfAdd'); await W.click('#pfNext'); await W.waitForSelector('#scK');
+    await W.fill('#scT', title); await W.fill('#scSt', style);
+    if (kind) await W.click(`#scK [data-k=${kind}]`);
+    const [fc] = await Promise.all([W.waitForEvent('filechooser'), W.click('#scAdd')]); await fc.setFiles(files.map(f => `${SP}/pf-${f}.jpg`));
+    await W.waitForFunction(n => document.querySelectorAll('#scPh .pf-ph.on').length === n, files.length, { timeout: 15000 });
+    for (const i of realIdx) await W.click(`#scPh .pf-ph >> nth=${i} >> .pf-real`);
+    await W.click('#pfSave'); await W.waitForSelector('.pf-row');
+  };
+  // Chọn rồi bỏ chọn loại → không còn loại
+  await W.click('#pfAdd'); await W.click('#pfNext'); await W.waitForSelector('#scK');
+  await W.click('#scK [data-k=tk]'); await W.click('#scK [data-k=tk]');
+  ok(await W.locator('#scK .primary').count() === 0, 'bấm lại loại đang chọn → bỏ chọn');
+  await W.click('#scK [data-k=tc]'); await W.click('#scK [data-k=tktc]');
+  ok(await W.locator('#scK .primary').count() === 1 && /Thiết kế & thi công/.test(await W.textContent('#scK .primary')), 'chỉ chọn được 1 loại');
+  await W.click('#pfBack');
+  await add('Biệt thự thiết kế', 'Địa Trung Hải', 'tk', ['EXT_01', 'EXT_02N'], []);
+  await add('Nhà phố thiết kế & thi công', 'Tân cổ điển', 'tktc', ['EXT_01', 'GF_01', 'F1_01'], [1, 2]);
+  await add('Nhà thi công', 'Hiện đại', 'tc', ['GF_01'], [0]);
+  await add('Nhà chưa chọn loại', 'Hiện đại', '', ['F1_01'], []);
+  const sc = await W.evaluate(() => S.projects.filter(p => p.showcase && p.showcase.on).map(p => ({ t: p.showcase.title, k: p.showcase.kind, r: p.showcase.real.length, ph: p.showcase.photos })));
+  ok(sc.length === 4 && sc.find(x => /& thi/.test(x.t)).k === 'tktc' && sc.find(x => /& thi/.test(x.t)).r === 2 && sc.find(x => /chưa/.test(x.t)).k === '', 'lưu loại + ảnh thực tế đúng từng công trình');
+  ok(/Thiết kế & thi công/.test(await W.textContent('.pf-list')), 'danh sách quản lý hiện loại công trình');
+  // Sửa lại: bỏ 1 ảnh đã đánh dấu thực tế khỏi trưng bày → không còn trong real
+  await W.click('.pf-row:has-text("Nhà phố thiết kế") [data-pfe]'); await W.waitForSelector('#scK');
+  ok(await W.locator('#scK [data-k=tktc].primary').count() === 1 && await W.locator('#scPh .pf-real.on').count() === 2, 'mở sửa: giữ đúng loại và 2 ảnh thực tế');
+  await W.click('#scPh .pf-ph >> nth=2 >> img'); await W.click('#pfSave'); await W.waitForSelector('.pf-row');
+  ok(await W.evaluate(() => { const s = S.projects.find(p => p.showcase && /& thi/.test(p.showcase.title)).showcase; return s.photos.length === 2 && s.real.length === 1 && s.real.every(id => s.photos.includes(id)); }), 'bỏ ảnh khỏi trưng bày → bỏ luôn dấu thực tế');
+  await W.click('#pfPub'); await W.waitForSelector('#pfCopy', { timeout: 20000 });
+  const link = await W.evaluate(() => portfolioLink()), tok = /#([a-z0-9]+)/.exec(link)[1];
+  const data = await (await fetch(`${SRV}/storage/v1/object/public/share/${tok}/data.json`)).json();
+  ok(data.items.every(i => ['tk', 'tc', 'tktc', ''].includes(i.kind) && Array.isArray(i.real) && i.real.every(id => i.photos.includes(id))), 'dữ liệu link: có kind + real, real nằm trong ảnh trưng bày');
+  // Khách
+  const C = await (await b.newContext({ ...devices['iPhone 14'] })).newPage(); C.on('pageerror', e => errs.push('khách: ' + e.message));
+  await C.goto(link); await C.waitForSelector('.item');
+  ok(/4 công trình do .* thực hiện/.test(await C.textContent('.intro')), 'lời mặc định: "… thực hiện" (không còn chỉ "thiết kế")');
+  const badges = await C.locator('.item .k').allTextContents();
+  ok(badges.length === 3 && badges.includes('Thi công') && badges.includes('Thiết kế') && badges.includes('Thiết kế & thi công'), 'nhãn loại trên ảnh bìa; công trình chưa chọn loại không có nhãn');
+  const kchips = C.locator('[aria-label="Lọc theo hạng mục"] button');
+  ok(await kchips.count() === 4, 'hàng lọc hạng mục: Tất cả / Thiết kế / Thi công / Thiết kế & thi công');
+  await C.click('[data-fk=tk]'); ok(await C.locator('.item').count() === 2, 'lọc "Thiết kế" → gồm cả công trình thiết kế & thi công (2)');
+  await C.click('[data-fk=tc]'); ok(await C.locator('.item').count() === 2, 'lọc "Thi công" → 2');
+  await C.click('[data-fk=tktc]'); ok(await C.locator('.item').count() === 1, 'lọc "Thiết kế & thi công" → 1');
+  await C.click('[data-f="Địa Trung Hải"]'); ok(await C.locator('.item').count() === 0 && await C.isVisible('.grid .empty'), 'kết hợp 2 bộ lọc không có kết quả → báo rõ');
+  await C.click('[data-fk=""]'); await C.click('[data-f=""]'); ok(await C.locator('.item').count() === 4, 'bỏ lọc → đủ 4');
+  await C.screenshot({ path: SP + '/t35-list.png', fullPage: true });
+  await C.click('.item:has-text("Nhà phố thiết kế")'); await C.waitForSelector('#dt:not([hidden]) .specs');
+  ok(/Hạng mục\s*Thiết kế & thi công/.test(await C.textContent('.specs')), 'chi tiết: dòng "Hạng mục"');
+  const tags = await C.locator('.gal .tg').allTextContents();
+  ok(tags.length === 2 && tags.filter(t => t === 'Ảnh thực tế').length === 1 && tags.includes('Phối cảnh'), 'mỗi ảnh có nhãn Ảnh thực tế / Phối cảnh');
+  ok(await C.locator('.ths .rd').count() === 1, 'ảnh nhỏ có chấm đánh dấu ảnh thực tế');
+  ok(/Thiết kế & thi công bởi/.test(await C.textContent('#dt .foot')), 'chân trang: "Thiết kế & thi công bởi …"');
+  await C.waitForFunction(() => [...document.querySelectorAll('.gal img')].slice(0, 1).every(i => i.complete && i.naturalWidth > 0));
+  await C.screenshot({ path: SP + '/t35-detail.png' });
+  await C.click('[data-back]'); await C.click('.item:has-text("Biệt thự thiết kế")'); await C.waitForSelector('#dt:not([hidden]) .specs');
+  ok(await C.locator('.gal .tg').count() === 0 && /Thiết kế bởi/.test(await C.textContent('#dt .foot')), 'công trình không có ảnh thực tế: không gắn nhãn ảnh; "Thiết kế bởi"');
+  await C.click('[data-back]'); await C.click('.item:has-text("chưa chọn")'); await C.waitForSelector('#dt:not([hidden]) .specs');
+  ok(!/Hạng mục/.test(await C.textContent('.specs')) && /Thực hiện bởi/.test(await C.textContent('#dt .foot')), 'dữ liệu cũ / chưa chọn loại: không có dòng Hạng mục, "Thực hiện bởi"');
+  console.log('ERRORS:', errs); await b.close();
+})().catch(e => { console.error(e); process.exit(1); });

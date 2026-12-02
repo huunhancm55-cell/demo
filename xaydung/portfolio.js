@@ -1,11 +1,14 @@
 'use strict';
 /* HN Architectural Experience — Công trình mẫu (portfolio) cho khách tham khảo.
-   - Dữ liệu nằm trên chính dự án: p.showcase = { on, key, title, style, scale, land, floorArea, place, year, summary, cover, photos[], tour, order }.
+   - Dữ liệu nằm trên chính dự án: p.showcase = { on, key, kind, title, style, scale, land, floorArea, place, year, summary, cover, photos[], real[], tour, order }.
+     kind: 'tk' | 'tc' | 'tktc'; real: id các ảnh chụp thực tế (còn lại là phối cảnh).
      Ảnh của công trình mẫu luôn nằm trong p.photos để đồng bộ giữa các máy như ảnh dự án.
    - Link: một bản chụp ĐÃ LỌC (chỉ thông tin trưng bày, không tên chủ nhà, không địa chỉ cụ thể, không tiền) + ảnh,
      đưa lên kho "share" dưới mã ngẫu nhiên riêng của danh sách mẫu. Trang xem: mau.html#<mã>.
    - Chỉ hoạt động khi bật cờ enablePortfolio (hnax-flags.js). */
 const SC_STYLES = ['Hiện đại', 'Tối giản', 'Nhiệt đới', 'Tân cổ điển', 'Indochine', 'Khác'];
+// Loại công việc công ty đã làm cho công trình (đợt 2). Thiếu = chưa chọn (dữ liệu cũ) → không hiện nhãn.
+const SC_KINDS = { tk: 'Thiết kế', tc: 'Thi công', tktc: 'Thiết kế & thi công' };
 const showcaseOf = p => (p && p.showcase && p.showcase.on ? p.showcase : null);
 const showcaseList = () => S.projects.filter(p => showcaseOf(p)).sort((a, b) => (a.showcase.order || 0) - (b.showcase.order || 0) || String(a.showcase.title).localeCompare(String(b.showcase.title), 'vi'));
 const portfolioOn = () => typeof hnaxOn === 'function' && hnaxOn('enablePortfolio');
@@ -59,7 +62,7 @@ function openPortfolio() {
   const $p = s => $(s, el);
   const draw = () => {
     const list = showcaseList(), c = S.settings.portfolio || {}, link = portfolioLink();
-    $p('#pfBody').innerHTML = `<p class="small muted mb">Các công trình công ty đã thiết kế. Khách mở link xem ảnh phối cảnh, quy mô, phong cách — <b>không</b> hiện tên chủ nhà, địa chỉ cụ thể hay chi phí.</p>
+    $p('#pfBody').innerHTML = `<p class="small muted mb">Các công trình công ty đã thiết kế / thi công. Khách mở link xem ảnh, quy mô, phong cách — <b>không</b> hiện tên chủ nhà, địa chỉ cụ thể hay chi phí.</p>
       <div class="card mb"><div class="bold mb">Link cho khách</div>
         ${link ? `<div class="pf-link small"><code>${esc(link)}</code></div><div class="btns mt"><button class="btn sm" type="button" id="pfCopy">📋 Sao chép link</button><a class="btn sm" href="${esc(link)}" target="_blank" rel="noopener">Xem trang</a><button class="btn sm" type="button" id="pfPub">⟳ Cập nhật link</button><button class="btn sm danger" type="button" id="pfOff">Thu hồi link</button></div>
           <p class="small muted mt">Cập nhật lần cuối ${c.at ? new Date(c.at).toLocaleString('vi-VN') : ''}. Sửa danh sách xong bấm "Cập nhật link" để khách thấy bản mới.</p>`
@@ -67,7 +70,7 @@ function openPortfolio() {
         <div class="fields mt"><div class="full"><label for="pfIntro">Lời giới thiệu ở đầu trang</label><textarea id="pfIntro" rows="2" placeholder="VD: Một số công trình nhà phố Hữu Nhân đã thiết kế và thi công tại Cà Mau.">${esc(c.intro || '')}</textarea></div></div></div>
       ${list.length ? `<div class="list pf-list">${list.map((p, i) => { const s = p.showcase; return `<div class="card row pf-row" style="gap:12px">
           <img class="pf-th" data-ph="${esc(s.cover || '')}" alt="">
-          <div class="grow" style="min-width:0"><div class="bold clip">${esc(s.title)}</div><div class="small muted clip">${[s.scale, s.style, s.place, s.year].filter(Boolean).map(esc).join(' · ')}</div><div class="small muted">${(s.photos || []).length} ảnh${s.tour ? ' · có tham quan 3D' : ''}</div></div>
+          <div class="grow" style="min-width:0"><div class="bold clip">${esc(s.title)}</div><div class="small muted clip">${[SC_KINDS[s.kind], s.scale, s.style, s.place, s.year].filter(Boolean).map(esc).join(' · ')}</div><div class="small muted">${(s.photos || []).length} ảnh${s.tour ? ' · có tham quan 3D' : ''}</div></div>
           <div class="pf-acts"><button class="btn sm" type="button" data-pfu="${i}" aria-label="Lên"${i ? '' : ' disabled'}>↑</button><button class="btn sm" type="button" data-pfd="${i}" aria-label="Xuống"${i < list.length - 1 ? '' : ' disabled'}>↓</button><button class="btn sm" type="button" data-pfe="${p.id}">Sửa</button></div></div>`; }).join('')}</div>`
         : '<p class="muted">Chưa có công trình mẫu nào.</p>'}`;
     hydratePhotos($p('#pfBody'));
@@ -105,11 +108,13 @@ function openPortfolio() {
   const drawEdit = (pid, fresh) => {
     const p = proj(pid);
     if (!p) return draw();
-    const s = { title: fresh && p.name !== 'Công trình mẫu mới' ? p.name : '', style: '', scale: '', land: '', floorArea: '', place: '', year: '', summary: '', tour: '', photos: [], cover: '', ...(p.showcase || {}) };
+    const s = { title: fresh && p.name !== 'Công trình mẫu mới' ? p.name : '', kind: '', style: '', scale: '', land: '', floorArea: '', place: '', year: '', summary: '', tour: '', photos: [], cover: '', ...(p.showcase || {}) };
+    s.real = [...(s.real || [])];
     if (!s.photos.length && fresh) s.photos = [...(p.photos || [])];
     const all = () => [...new Set([...(p.photos || []), ...s.photos])];
     $p('#pfBody').innerHTML = `<div class="fields">
         <div class="full"><label for="scT">Tên hiển thị cho khách</label><input id="scT" value="${esc(s.title)}" placeholder="VD: Nhà phố 3 tầng hiện đại – Phường 5"></div>
+        <div class="full"><label>Công ty đã làm</label><div class="pf-kind" id="scK" role="radiogroup" aria-label="Công ty đã làm">${Object.entries(SC_KINDS).map(([k, t]) => `<button type="button" class="btn sm${s.kind === k ? ' primary' : ''}" role="radio" aria-checked="${s.kind === k}" data-k="${k}">${t}</button>`).join('')}</div></div>
         <div><label for="scSt">Phong cách</label><input id="scSt" list="scStL" value="${esc(s.style)}" placeholder="Hiện đại"><datalist id="scStL">${SC_STYLES.map(x => `<option value="${x}">`).join('')}</datalist></div>
         <div><label for="scSc">Quy mô</label><input id="scSc" value="${esc(s.scale)}" placeholder="VD: 1 trệt 2 lầu, sân thượng"></div>
         <div><label for="scL">Kích thước đất</label><input id="scL" value="${esc(s.land)}" placeholder="VD: 5 × 20 m"></div>
@@ -118,33 +123,35 @@ function openPortfolio() {
         <div><label for="scY">Năm</label><input id="scY" inputmode="numeric" value="${esc(s.year)}" placeholder="2025"></div>
         <div class="full"><label for="scS">Mô tả ngắn</label><textarea id="scS" rows="3" placeholder="Ý tưởng thiết kế, công năng nổi bật, vật liệu chính…">${esc(s.summary)}</textarea></div>
         <div class="full"><label for="scTour">Link tham quan 3D / video (nếu có)</label><input id="scTour" inputmode="url" value="${esc(s.tour)}" placeholder="https://…"></div>
-        <div class="full"><label>Ảnh trưng bày <span class="small muted">— chạm ảnh để chọn / bỏ, ★ để đặt làm ảnh bìa</span></label><div class="pf-grid" id="scPh"></div>
-          <div class="mt"><button class="btn sm" type="button" id="scAdd">🖼 Thêm ảnh phối cảnh</button></div></div>
+        <div class="full"><label>Ảnh trưng bày <span class="small muted">— chạm ảnh để chọn / bỏ, ★ đặt làm ảnh bìa, 📷 đánh dấu ảnh chụp thực tế</span></label><div class="pf-grid" id="scPh"></div>
+          <div class="mt"><button class="btn sm" type="button" id="scAdd">🖼 Thêm ảnh</button></div></div>
       </div>`;
     const drawPh = () => {
       const sel = new Set(s.photos);
       if (!s.cover || !sel.has(s.cover)) s.cover = s.photos[0] || '';
-      $p('#scPh').innerHTML = all().map(id => `<div class="pf-ph${sel.has(id) ? ' on' : ''}${s.cover === id ? ' cover' : ''}"><img data-ph="${id}" data-pft="${id}" alt=""><button type="button" class="pf-star" data-pfc="${id}" aria-label="Đặt làm ảnh bìa">★</button><i>${sel.has(id) ? s.photos.indexOf(id) + 1 : ''}</i></div>`).join('') || '<p class="small muted">Chưa có ảnh — bấm "Thêm ảnh phối cảnh".</p>';
+      $p('#scPh').innerHTML = all().map(id => `<div class="pf-ph${sel.has(id) ? ' on' : ''}${s.cover === id ? ' cover' : ''}"><img data-ph="${id}" data-pft="${id}" alt=""><button type="button" class="pf-star" data-pfc="${id}" aria-label="Đặt làm ảnh bìa">★</button><button type="button" class="pf-real${s.real.includes(id) ? ' on' : ''}" data-pfr="${id}" aria-label="Ảnh chụp thực tế" aria-pressed="${s.real.includes(id)}">📷</button><i>${sel.has(id) ? s.photos.indexOf(id) + 1 : ''}</i></div>`).join('') || '<p class="small muted">Chưa có ảnh — bấm "Thêm ảnh phối cảnh".</p>';
       hydratePhotos($p('#scPh'));
     };
     drawPh();
     $p('#scPh').onclick = e => {
-      const t = e.target.closest('[data-pft],[data-pfc]');
+      const t = e.target.closest('[data-pft],[data-pfc],[data-pfr]');
       if (!t) return;
-      if (t.dataset.pfc) { const id = t.dataset.pfc; if (!s.photos.includes(id)) s.photos.push(id); s.cover = id; s.photos = [id, ...s.photos.filter(x => x !== id)]; }
+      if (t.dataset.pfr) { const id = t.dataset.pfr; s.real = s.real.includes(id) ? s.real.filter(x => x !== id) : [...s.real, id]; }
+      else if (t.dataset.pfc) { const id = t.dataset.pfc; if (!s.photos.includes(id)) s.photos.push(id); s.cover = id; s.photos = [id, ...s.photos.filter(x => x !== id)]; }
       else { const id = t.dataset.pft; s.photos = s.photos.includes(id) ? s.photos.filter(x => x !== id) : [...s.photos, id]; }
       drawPh();
     };
+    $p('#scK').onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; s.kind = s.kind === b.dataset.k ? '' : b.dataset.k; $p('#scK').querySelectorAll('[data-k]').forEach(x => { const on = x.dataset.k === s.kind; x.classList.toggle('primary', on); x.setAttribute('aria-checked', on); }); };
     $p('#scAdd').onclick = async () => { const ids = await pickDesignPhotos(); if (!ids.length) return; p.photos = [...(p.photos || []), ...ids]; s.photos.push(...ids); save(); drawPh(); };
     $p('#pfFoot').innerHTML = `<button class="btn" type="button" id="pfBack">← Danh sách</button>${p.showcase ? '<button class="btn danger" type="button" id="pfDel">Bỏ khỏi danh sách</button>' : ''}<button class="btn primary" type="button" id="pfSave">Lưu</button>`;
     $p('#pfBack').onclick = () => { if (fresh && !p.showcase && p.name === 'Công trình mẫu mới' && !(p.photos || []).length) S.projects = S.projects.filter(x => x.id !== p.id); draw(); };
     if ($p('#pfDel')) $p('#pfDel').onclick = () => { if (!confirm('Bỏ công trình này khỏi danh sách mẫu? (Dự án và ảnh vẫn giữ nguyên)')) return; p.showcase = { ...p.showcase, on: false }; save(); toast('Đã bỏ khỏi danh sách — bấm "Cập nhật link" để khách thấy thay đổi'); draw(); };
     $p('#pfSave').onclick = () => {
-      const v = { title: $p('#scT').value.trim(), style: $p('#scSt').value.trim(), scale: $p('#scSc').value.trim(), land: $p('#scL').value.trim(), floorArea: $p('#scA').value.trim(), place: $p('#scP').value.trim(), year: $p('#scY').value.trim(), summary: $p('#scS').value.trim(), tour: $p('#scTour').value.trim() };
+      const v = { kind: s.kind || '', title: $p('#scT').value.trim(), style: $p('#scSt').value.trim(), scale: $p('#scSc').value.trim(), land: $p('#scL').value.trim(), floorArea: $p('#scA').value.trim(), place: $p('#scP').value.trim(), year: $p('#scY').value.trim(), summary: $p('#scS').value.trim(), tour: $p('#scTour').value.trim() };
       if (!v.title) { toast('Nhập tên hiển thị cho khách'); return $p('#scT').focus(); }
       if (!s.photos.length) return toast('Chọn ít nhất 1 ảnh trưng bày');
       if (v.tour && !/^https:\/\//i.test(v.tour)) return toast('Link tham quan phải bắt đầu bằng https://');
-      p.showcase = { ...(p.showcase || {}), ...v, on: true, key: (p.showcase && p.showcase.key) || shareToken().slice(0, 10), photos: s.photos, cover: s.cover || s.photos[0], order: p.showcase && p.showcase.on ? p.showcase.order : showcaseList().length };
+      p.showcase = { ...(p.showcase || {}), ...v, on: true, key: (p.showcase && p.showcase.key) || shareToken().slice(0, 10), photos: s.photos, real: s.real.filter(id => s.photos.includes(id)), cover: s.cover || s.photos[0], order: p.showcase && p.showcase.on ? p.showcase.order : showcaseList().length };
       if (p.name === 'Công trình mẫu mới') p.name = v.title;
       save(); render(); toast((S.settings.portfolio || {}).on ? 'Đã lưu — bấm "Cập nhật link" để khách thấy bản mới' : 'Đã lưu công trình mẫu'); draw();
     };
@@ -156,7 +163,7 @@ function openPortfolio() {
 // Bản chụp chỉ gồm thông tin trưng bày. Không có: tên / SĐT chủ nhà, địa chỉ, ngân sách, chi phí, báo giá, nhật ký, mã dự án.
 function portfolioSnapshot() {
   const s = S.settings, c = s.portfolio || {};
-  const items = showcaseList().map(p => { const x = p.showcase; return { key: x.key, title: x.title, style: x.style || '', scale: x.scale || '', land: x.land || '', floorArea: x.floorArea || '', place: x.place || '', year: x.year || '', summary: x.summary || '', tour: /^https:\/\//i.test(x.tour || '') ? x.tour : '', cover: x.cover, photos: x.photos || [] }; });
+  const items = showcaseList().map(p => { const x = p.showcase; return { key: x.key, kind: SC_KINDS[x.kind] ? x.kind : '', title: x.title, style: x.style || '', scale: x.scale || '', land: x.land || '', floorArea: x.floorArea || '', place: x.place || '', year: x.year || '', summary: x.summary || '', tour: /^https:\/\//i.test(x.tour || '') ? x.tour : '', cover: x.cover, photos: x.photos || [], real: (x.real || []).filter(id => (x.photos || []).includes(id)) }; });
   return { v: 1, company: { name: s.company || '', phone: s.phone || '' }, intro: c.intro || '', items, photos: [...new Set(items.flatMap(i => i.photos))] };
 }
 async function portfolioImage(id) {
