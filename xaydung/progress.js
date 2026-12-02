@@ -810,7 +810,7 @@ function openProgress(pid) {
           ${open ? items.map(t => `<div class="pg-t ${taskState(t, td)}">
               <button class="pg-ck" type="button" data-done="${t.id}" aria-label="${t.done ? 'Bỏ đánh dấu xong' : 'Đánh dấu xong'}">${t.done ? '✓' : ''}</button>
               <div class="grow tap" data-edit="${t.id}" style="min-width:0"><div class="pg-nm">${esc(t.name)} ${t.ps ? '<span class="badge ps">Phát sinh</span> ' : ''}${ACC_BADGE(t)}</div>
-                <div class="small muted">${ddmm(t.start)}–${ddmm(taskEnd(t))} · ${taskDays(t)} ngày${(t.photos || []).length ? ` · 📷 ${t.photos.length}` : ''}${t.note ? ' · 📝' : ''}${t.done && t.doneBy ? ` · 👷 ${esc(t.doneBy)}` : ''}</div></div>
+                <div class="small muted">${ddmm(t.start)}–${ddmm(taskEnd(t))} · ${taskDays(t)} ngày${(t.photos || []).length ? ` · 📷 ${t.photos.length}` : ''}${!crew && (t.files || []).length ? ` · 📄 ${t.files.length}` : ''}${t.note ? ' · 📝' : ''}${t.done && t.doneBy ? ` · 👷 ${esc(t.doneBy)}` : ''}</div>${!crew && typeof dsTaskStrip === 'function' ? dsTaskStrip(t) : ''}</div>
               ${STATE_BADGE(t, td)}${crew ? '' : `<button class="pg-ins" type="button" data-ins="${t.id}" aria-label="Chèn việc sau ${esc(t.name)}" title="Chèn việc mới sau mốc này">＋</button>`}</div>`).join('') + (undone > 1 ? `<div class="pg-gf"><button class="linkbtn" type="button" data-gdone="${esc(g.name)}">✓ Xong cả nhóm (${undone} mốc)</button></div>` : '') : ''}
         </div>`;
       }).join('') || '<p class="muted small">Không có mốc nào.</p>'}`;
@@ -837,15 +837,16 @@ function openProgress(pid) {
 
   // Đánh dấu xong: bắt buộc có ảnh
   const markDone = async ids => {
-    const photos = await pickPhotos(true);
-    if (!photos.length) return toast('Cần ít nhất 1 ảnh để đánh dấu xong');
     const list = ids.map(id => S.tasks.find(t => t.id === id)).filter(Boolean), td = today();
+    const dsHas = typeof dsTaskOk === 'function' && list.length && list.every(dsTaskOk);
+    const photos = await pickPhotos(true);
+    if (!photos.length && !dsHas) return toast('Cần ít nhất 1 ảnh để đánh dấu xong');
     // Ảnh gắn vào mốc cuối của nhóm; các mốc còn lại ghi chú đã xong cùng nhóm
     const last = list[list.length - 1];
     const dueBefore = new Set(dueStages(pid).map(s => s.i));
     last.photos = [...(last.photos || []), ...photos];
     const by = window.Sync && Sync.signedIn() ? (Sync.me().name || Sync.me().email.split('@')[0]) : '';
-    list.forEach(t => { t.done = true; t.doneDate = td; if (by) t.doneBy = by; else delete t.doneBy; });
+    list.forEach(t => { t.done = true; t.doneDate = td; if (by) t.doneBy = by; else delete t.doneBy; if (typeof dsOnDone === 'function') dsOnDone(t); });
     commit(); draw();
     // Xong mốc gắn đợt thanh toán → nhắc thu tiền
     const newDue = dueStages(pid).filter(s => !dueBefore.has(s.i));
@@ -1037,7 +1038,7 @@ function openProgress(pid) {
         <div class="btns"><button class="btn sm" type="button" id="wkCopy">📋 Sao chép tin nhắn Zalo</button><button class="btn sm" type="button" id="wkPrint">🖨 In / PDF</button></div></div>
       <div class="paper wr-paper" id="wkDoc"></div>`;
     $p('#wkDoc').innerHTML = weekReportHTML(r, true);
-    Promise.all([...r.photos.slice(-9), ...(r.designs || []).map(d => d.cover)].filter(Boolean).map(getPhoto)).then(() => { if ($p('#wkDoc')) $p('#wkDoc').innerHTML = weekReportHTML(r, true); });
+    Promise.all([...r.photos.slice(-9), ...(r.designs || []).map(d => d.cover), ...Object.values(r.dsPh || {}).flat()].filter(Boolean).map(getPhoto)).then(() => { if ($p('#wkDoc')) $p('#wkDoc').innerHTML = weekReportHTML(r, true); });
     $p('#pgFoot').innerHTML = '';
     const copy = async (text, msg) => {
       try { await navigator.clipboard.writeText(text); toast(msg); }
@@ -1046,7 +1047,7 @@ function openProgress(pid) {
     $p('#wkPrev').onclick = () => { repWeek = addDays(repWeek, -7); draw(); };
     $p('#wkNext').onclick = () => { repWeek = addDays(repWeek, 7); draw(); };
     $p('#wkCopy').onclick = () => copy(weekReportText(r, link), 'Đã sao chép — dán vào Zalo để gửi chủ nhà');
-    $p('#wkPrint').onclick = async () => { for (const id of [...r.photos.slice(-9), ...(r.designs || []).map(d => d.cover)].filter(Boolean)) await getPhoto(id); printHTML(weekReportHTML(r, true)); };
+    $p('#wkPrint').onclick = async () => { for (const id of [...r.photos.slice(-9), ...(r.designs || []).map(d => d.cover), ...Object.values(r.dsPh || {}).flat()].filter(Boolean)) await getPhoto(id); printHTML(weekReportHTML(r, true)); };
     const run = async (btn, fn, ok) => { btn.disabled = true; try { await fn(); toast(ok); } catch (e) { toast(/bucket not found/i.test(e.message || '') ? 'Supabase chưa có kho "share": chạy file supabase/share.sql một lần trong SQL Editor rồi thử lại' : e.message || 'Không kết nối được máy chủ'); } draw(); };
     if ($p('#shOn')) $p('#shOn').onclick = e => run(e.target, () => Share.enable(pid), 'Đã tạo link — bấm Sao chép để gửi chủ nhà');
     if ($p('#shNow')) $p('#shNow').onclick = e => run(e.target, () => Share.publish(pid, true), 'Đã cập nhật link');
@@ -1329,6 +1330,8 @@ function openProgress(pid) {
         ${crew ? '' : `<div class="full"><label class="chk"><input type="checkbox" id="pgPs"${t.ps ? ' checked' : ''}> Công tác phát sinh (ngoài hợp đồng)</label>
           <select id="pgPsLink" class="mt"${t.ps ? '' : ' hidden'} aria-label="Phiếu phát sinh"><option value="1">Chưa gắn phiếu phát sinh</option>${changesOf(pid).map(c => `<option value="${c.id}"${t.ps === c.id ? ' selected' : ''}>${esc(c.no)} – ${esc(c.title || '')}</option>`).join('')}</select></div>`}
         <div class="full"><label for="pgNote">Ghi chú</label><textarea id="pgNote" rows="2">${esc(t.note || '')}</textarea></div>
+        ${crew ? '' : `<div class="full"><label>Tệp đính kèm (PDF, bản vẽ, biên bản…)</label><div id="pgFl"></div><div class="mt"><button type="button" class="btn sm" id="pgAddFl">📎 Thêm tệp</button><input type="file" id="pgFlIn" multiple hidden></div></div>
+        ${typeof dsTaskStrip === 'function' && orig ? `<div class="full">${dsTaskStrip(orig)}</div>` : ''}`}
         <div class="full"><label>Ảnh hiện trường (bắt buộc khi đã xong)</label><div class="thumbs" id="pgPh"></div><div class="mt"><button type="button" class="btn sm" id="pgAddPh">📷 Thêm ảnh</button></div></div>
         ${orig && (!crew || sup) ? `<div class="full card row between wrap" style="gap:8px"><span class="small">📋 Nghiệm thu: ${ACC_BADGE(orig) || '<span class="muted">không bắt buộc</span>'}${orig.acc ? ` · ${accCode(orig.acc.no)}` : ''}</span><button type="button" class="btn sm" data-acc="${orig.id}">${orig.acc ? 'Xem / in biên bản' : 'Nghiệm thu mốc này'}</button></div>` : ''}
       </div>`;
@@ -1340,6 +1343,15 @@ function openProgress(pid) {
     drawPh();
     $p('#pgPh').onclick = e => { const ph = e.target.dataset.rmph; if (ph) { t.photos = t.photos.filter(x => x !== ph); drawPh(); } };
     $p('#pgAddPh').onclick = async () => { const ids = await pickPhotos(true); added.push(...ids); t.photos.push(...ids); drawPh(); };
+    t.files = [...(t.files || [])];
+    const addedF = [];
+    const drawFl = () => { if ($p('#pgFl')) $p('#pgFl').innerHTML = t.files.map(f => `<div class="frow"><span class="grow clip tap" data-act="openFile" data-id="${f.id}">📄 ${esc(f.name)}</span><span class="small muted">${fsize(f.size)}</span><button type="button" class="btn sm" data-rmf="${f.id}" aria-label="Bỏ tệp">×</button></div>`).join(''); };
+    drawFl();
+    if ($p('#pgAddFl')) {
+      $p('#pgAddFl').onclick = () => $p('#pgFlIn').click();
+      $p('#pgFlIn').onchange = async e => { for (const f of e.target.files) { if (f.size > 30e6) { toast('Tệp quá lớn (tối đa 30 MB)'); continue; } const blob = await shrinkImage(f), fid = uid(); await DB.set('files', fid, blob); t.files.push({ id: fid, name: f.name, type: blob.type || f.type || 'application/octet-stream', size: blob.size }); addedF.push(fid); } e.target.value = ''; drawFl(); };
+      $p('#pgFl').onclick = e => { const x = e.target.dataset.rmf; if (x) { t.files = t.files.filter(f => f.id !== x); drawFl(); } };
+    }
     if ($p('#pgPs')) $p('#pgPs').onchange = e => { $p('#pgPsLink').hidden = !e.target.checked; };
     $p('#pgDone').onchange = e => { if (e.target.checked && !$p('#pgDD').value) $p('#pgDD').value = today(); };
     // Số ngày phải dời các mốc phía sau khi chèn: phần việc mới kéo dài quá ngày kết thúc của mốc đứng trước
@@ -1381,13 +1393,17 @@ function openProgress(pid) {
       const name = $p('#pgN').value.trim(), days = Math.max(1, Math.round(dec($p('#pgD').value) || 1)), start = snapWork(breaksOf(pid), $p('#pgS').value || today());
       const done = $p('#pgDone').checked;
       if (!name) { toast('Vui lòng nhập tên mốc'); return $p('#pgN').focus(); }
-      if (done && !t.photos.length) return toast('Cần ít nhất 1 ảnh để đánh dấu xong');
+      if (done && !t.photos.length && !(t.files || []).length && !(typeof dsTaskOk === 'function' && dsTaskOk({ ...t, group: $p('#pgG').value.trim(), name }))) return toast('Cần ít nhất 1 ảnh (hoặc tệp) để đánh dấu xong');
       const oldEnd = orig ? taskEnd(orig) : null;
       Object.assign(t, { name, group: $p('#pgG').value.trim() || 'Khác', start, days, done, doneDate: done ? ($p('#pgDD').value || today()) : '', note: $p('#pgNote').value.trim() });
       if ($p('#pgPs')) { if ($p('#pgPs').checked) t.ps = $p('#pgPsLink').value === '1' ? true : $p('#pgPsLink').value; else delete t.ps; }
       added.filter(ph => !t.photos.includes(ph)).forEach(ph => DB.del('photos', ph));
+      addedF.filter(id => !t.files.some(f => f.id === id)).forEach(id => DB.del('files', id));
+      if (!t.files.length) delete t.files;
+      if (done && typeof dsOnDone === 'function') dsOnDone(t);
       if (orig) {
         (orig.photos || []).filter(ph => !t.photos.includes(ph)).forEach(ph => DB.del('photos', ph));
+        (orig.files || []).filter(f => !(t.files || []).some(x => x.id === f.id)).forEach(f => DB.del('files', f.id));
         const delta = wDiff(pid, taskEnd(t), oldEnd);
         if (delta && $p('#pgShiftNext')?.checked) tasksOf(pid).filter(x => x.order > orig.order && !x.done).forEach(x => { x.start = wShift(pid, x.start, delta); });
         Object.assign(orig, t);
@@ -1504,6 +1520,7 @@ function openProgress(pid) {
   el.addEventListener('pointercancel', () => { if (drag) { drag.bar.style.left = drag.left + 'px'; drag.bar.style.width = drag.width + 'px'; drag.bar.classList.remove('on'); drag = null; tip.hidden = true; } });
   el.addEventListener('click', e => { if (justDragged) { e.stopPropagation(); e.preventDefault(); justDragged = false; } }, true);
   el.addEventListener('click', e => {
+    if (e.target.closest('.ds-strip')) return; // nút tài liệu thiết kế: để ACT.dsTaskView xử lý, không mở sửa mốc
     const x = e.target.closest('[data-brk],[data-pf],[data-gt],[data-done],[data-gdone],[data-edit],[data-view],[data-paid],[data-unpaid],[data-pdet],[data-ins],[data-tab],[data-acc],[data-chg],[data-chpaid],[data-chunpaid],[data-gotab],[data-mf],[data-mchoose],[data-mat]');
     if (!x) return;
     if (x.dataset.tab || x.dataset.gotab) { tab = x.dataset.tab || x.dataset.gotab; tip.hidden = true; draw(); $p('#pgBody').scrollTop = 0; return; }

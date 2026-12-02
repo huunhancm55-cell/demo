@@ -31,6 +31,7 @@ function weekReport(pid, from) {
     late, lateDays: late.reduce((m, t) => Math.max(m, diffDays(ref, taskEnd(t))), 0),
     done, doing, next, accs, changes, logs, photos: [...new Set(photos)],
     designs: typeof dsWeek === 'function' ? dsWeek(pid, from, to) : [],
+    dsPh: typeof dsTaskMat === 'function' && typeof designOn === 'function' && designOn() ? Object.fromEntries(done.map(t => [t.id, dsTaskMat(t, true).photos.slice(0, 3)]).filter(x => x[1].length)) : {},
   };
 }
 
@@ -44,7 +45,8 @@ function weekReportHTML(r, withPhotos = true) {
     <div><small>Dự kiến bàn giao</small><b>${fdate(r.finish) || '—'}</b><span>${r.total} mốc công việc</span></div>
     <div><small>Tình trạng</small><b class="${r.late.length ? 'bad' : 'good'}">${r.late.length ? `Trễ ${r.lateDays} ngày` : 'Đúng tiến độ'}</b><span>${r.late.length ? `${r.late.length} mốc quá hạn` : 'không có mốc quá hạn'}</span></div></div>
     <div class="wr-bar"><i style="width:${r.pctEnd}%"></i></div>`;
-  h += WR_H(++n, 'ĐÃ HOÀN THÀNH TRONG TUẦN') + (r.done.length ? li(r.done.map(t => `<li>✓ <b>${esc(t.name)}</b> <span class="mu">· xong ${ddmm(t.doneDate)}${t.acc && t.acc.result === 'pass' ? ' · đã nghiệm thu' : ''}</span></li>`)) : '<p class="mu">Chưa có mốc nào hoàn thành trong tuần.</p>');
+  const dsImgs = t => ((r.dsPh || {})[t.id] || []).map(id => photoCache.get(id)).filter(Boolean);
+  h += WR_H(++n, 'ĐÃ HOÀN THÀNH TRONG TUẦN') + (r.done.length ? li(r.done.map(t => `<li>✓ <b>${esc(t.name)}</b>${dsImgs(t).length ? `<div class="wr-dst">${dsImgs(t).map(src => `<img src="${src}" alt="">`).join('')}</div>` : ''} <span class="mu">· xong ${ddmm(t.doneDate)}${t.acc && t.acc.result === 'pass' ? ' · đã nghiệm thu' : ''}</span></li>`)) : '<p class="mu">Chưa có mốc nào hoàn thành trong tuần.</p>');
   if (r.doing.length) h += WR_H(++n, 'ĐANG THI CÔNG') + li(r.doing.map(t => `<li><b>${esc(t.name)}</b> <span class="mu">· ${ddmm(t.start)}–${ddmm(taskEnd(t))}</span>${taskEnd(t) < (r.to < today() ? r.to : today()) ? ' <span class="bad">⚠ trễ</span>' : ''}</li>`));
   h += WR_H(++n, `KẾ HOẠCH TUẦN TỚI (${ddmm(r.nextFrom)} – ${ddmm(r.nextTo)})`) + (r.next.length ? li(r.next.map(tline)) : '<p class="mu">Tiếp tục các công việc đang thi công.</p>');
   if (r.accs.length) h += WR_H(++n, 'NGHIỆM THU') + li(r.accs.map(t => `<li>${t.acc.result === 'pass' ? '✓' : '✗'} ${accCode(t.acc.no)} – <b>${esc(t.name)}</b> <span class="mu">· ${fdate(t.acc.date)} · ${t.acc.result === 'pass' ? 'Đạt' : 'Không đạt, yêu cầu sửa: ' + esc(t.acc.fix || '')}</span></li>`));
@@ -105,6 +107,9 @@ function shareSnapshot(pid) {
   // Ảnh: mới nhất trước, tối đa 80 ảnh
   const dated = [...(S.materials || []).filter(m => m.projectId === pid && (m.status === 'chosen' || m.status === 'waiting')).flatMap(m => (m.photos || []).slice(0, 1).map(id => ['9998', id])), ...list.flatMap(t => (t.photos || []).map(id => [t.doneDate || t.start, id])), ...logs.flatMap(l => (l.photos || []).map(id => [l.date, id])), ...(p.photos || []).slice(0, 1).map(id => ['9999', id])];
   const photos = [...new Set(dated.sort((a, b) => b[0].localeCompare(a[0])).map(x => x[1]))].slice(0, 80);
+  // Mốc thiết kế đã xong: kèm ảnh thiết kế của phương án đã gửi khách / đã chốt
+  const dsT = typeof dsTaskMat === 'function' && typeof designOn === 'function' && designOn() ? new Map(list.filter(t => t.done).map(t => [t.id, dsTaskMat(t, true).photos.slice(0, 6)]).filter(x => x[1].length)) : new Map();
+  photos.push(...[...dsT.values()].flat().filter(id => !photos.includes(id)));
   const keep = new Set(photos), ph = a => (a || []).filter(id => keep.has(id));
   const wk = weekReport(pid, weekStartOf(td));
   // Phương án thiết kế đã gửi khách / đã chốt (chỉ ảnh, tên phòng, ghi chú — không giá, không tệp bản vẽ)
@@ -114,7 +119,7 @@ function shareSnapshot(pid) {
     project: { name: p.name, address: p.address || '', client: p.client || '', start: p.start || (list[0] && list[0].start) || '', cover: ph((p.photos || []).slice(0, 1))[0] || '' },
     stats: { pct: st.pct, done: st.done, total: list.length, late: st.late, lateDays: st.lateDays, finish: st.finish, today: td },
     week: { from: wk.from, to: wk.to, pctStart: wk.pctStart, done: wk.done.map(t => t.name), next: wk.next.map(t => t.name) },
-    tasks: list.map(t => ({ g: t.group, n: t.name, s: t.start, e: taskEnd(t), d: taskDays(t), st: taskState(t, td), dd: t.doneDate || '', acc: accState(t), accDate: t.acc ? t.acc.date : '', ph: ph(t.photos) })),
+    tasks: list.map(t => ({ g: t.group, n: t.name, s: t.start, e: taskEnd(t), d: taskDays(t), st: taskState(t, td), dd: t.doneDate || '', acc: accState(t), accDate: t.acc ? t.acc.date : '', ph: [...new Set([...ph(t.photos), ...(dsT.get(t.id) || [])])] })),
     logs: logs.map(l => ({ date: l.date, weather: l.weather || '', workers: +l.workers || 0, content: l.content || '', ph: ph(l.photos) })),
     // Vật liệu đã chốt / chờ chốt (không có giá, nhà cung cấp)
     materials: (S.materials || []).filter(m => m.projectId === pid && (m.status === 'chosen' || m.status === 'waiting')).map(m => ({ area: m.area || '', name: m.name, brand: m.brand || '', spec: m.spec || '', st: m.status, date: m.chosenDate || '', ph: ph((m.photos || []).slice(0, 1)) })),
