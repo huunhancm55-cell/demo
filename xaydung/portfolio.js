@@ -5,13 +5,19 @@
      Ảnh của công trình mẫu luôn nằm trong p.photos để đồng bộ giữa các máy như ảnh dự án.
    - Link: một bản chụp ĐÃ LỌC (chỉ thông tin trưng bày, không tên chủ nhà, không địa chỉ cụ thể, không tiền) + ảnh,
      đưa lên kho "share" dưới mã ngẫu nhiên riêng của danh sách mẫu. Trang xem: mau.html#<mã>.
-   - Chỉ hoạt động khi bật cờ enablePortfolio (hnax-flags.js). */
+   - Tính năng chính (từ 12/2026, không còn là thử nghiệm): luôn bật cho chủ thầu; đội thợ, giám sát, kế toán không thấy. */
 const SC_STYLES = ['Hiện đại', 'Tối giản', 'Nhiệt đới', 'Tân cổ điển', 'Indochine', 'Khác'];
 // Loại công việc công ty đã làm cho công trình (đợt 2). Thiếu = chưa chọn (dữ liệu cũ) → không hiện nhãn.
 const SC_KINDS = { tk: 'Thiết kế', tc: 'Thi công', tktc: 'Thiết kế & thi công' };
 const showcaseOf = p => (p && p.showcase && p.showcase.on ? p.showcase : null);
 const showcaseList = () => S.projects.filter(p => showcaseOf(p)).sort((a, b) => (a.showcase.order || 0) - (b.showcase.order || 0) || String(a.showcase.title).localeCompare(String(b.showcase.title), 'vi'));
-const portfolioOn = () => typeof hnaxOn === 'function' && hnaxOn('enablePortfolio');
+const portfolioOn = () => !(typeof isCrew === 'function' && isCrew()) && !(typeof isAcct === 'function' && isAcct());
+// Nút ở trang Dự án
+function portfolioBtnHTML() {
+  if (!portfolioOn()) return '';
+  const n = showcaseList().length;
+  return `<button class="btn sm" type="button" data-act="openPortfolio">🏠 Công trình mẫu${n ? ` (${n})` : ''}</button>`;
+}
 const pfConf = () => S.settings.portfolio || (S.settings.portfolio = {});
 
 function portfolioLink() {
@@ -57,7 +63,7 @@ function pickDesignPhotos() {
 }
 
 function openPortfolio() {
-  if (!portfolioOn()) return toast('Chưa bật tính năng Công trình mẫu (Cài đặt → Tính năng thử nghiệm)');
+  if (!portfolioOn()) return;
   const el = openSheet(`<header><h2>Công trình mẫu</h2><button class="btn sm" data-act="closeSheet" type="button">Đóng</button></header><div class="body" id="pfBody"></div><footer id="pfFoot"></footer>`, true);
   const $p = s => $(s, el);
   const draw = () => {
@@ -177,7 +183,7 @@ async function portfolioImage(id) {
 }
 const Portfolio = {
   async publish() {
-    if (!portfolioOn()) throw new Error('Chưa bật tính năng Công trình mẫu');
+    if (!portfolioOn()) throw new Error('Tài khoản này không quản lý công trình mẫu');
     if (!window.Sync || !Sync.signedIn()) throw new Error('Cần đăng nhập đồng bộ (Cài đặt) để tạo link');
     const c = pfConf();
     if (!c.token) c.token = shareToken();

@@ -11,7 +11,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await W.click('#nav >> text=Cài đặt'); await W.waitForTimeout(300);
   await W.fill('#sbEmail', 'chu@test.vn'); await W.fill('#sbPass', 'matkhau123'); await W.click('#sbLogin button[type=submit]'); await W.waitForSelector('#syncChip.ok', { timeout: 15000 });
   await W.click('#hnaxCard summary').catch(() => {});
-  await W.click('[data-act=hnaxFlag][data-id=enablePortfolio]'); await W.waitForSelector('#pfCard');
+  await W.waitForSelector('#pfCard');
   await W.click('[data-act=openPortfolio]'); await W.waitForSelector('#pfAdd');
   const add = async (title, style, kind, files, realIdx) => {
     await W.click('#pfAdd'); await W.click('#pfNext'); await W.waitForSelector('#scK');

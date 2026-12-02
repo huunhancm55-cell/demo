@@ -613,7 +613,8 @@ body.gated > *:not(#gate):not(#toast):not(script) { visibility: hidden; }
 .ins-btn { width: 100%; }
 /* ---------- HN-AX: tính năng thử nghiệm, công trình mẫu ---------- */
 #hnaxCard summary { cursor: pointer; }
-.hnax-row { padding: 10px 0; border-top: 1px solid var(--line); }
+.hnax-row, label.chk.hnax-row { display: flex; width: 100%; padding: 10px 0; border-top: 1px solid var(--line); }
+.hnax-row > input { flex: none; }
 .hnax-row.off { opacity: .55; }
 .hnax-kill b { color: var(--red); }
 .pf-link code { display: block; padding: 8px 10px; border-radius: 10px; background: var(--gray-soft); word-break: break-all; font-size: 12.5px; }

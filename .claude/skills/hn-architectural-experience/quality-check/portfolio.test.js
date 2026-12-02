@@ -10,21 +10,18 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await W.click('text=Xem thử dữ liệu mẫu');
   await W.click('#nav >> text=Cài đặt'); await W.waitForTimeout(300);
   await W.fill('#sbEmail', 'chu@test.vn'); await W.fill('#sbPass', 'matkhau123'); await W.click('#sbLogin button[type=submit]'); await W.waitForSelector('#syncChip.ok', { timeout: 15000 });
-  // Cờ mặc định tắt
-  ok(await W.isVisible('#hnaxCard') && !(await W.$('#pfCard')), 'Cài đặt có "Tính năng thử nghiệm"; Công trình mẫu mặc định TẮT (không hiện)');
-  ok(await W.evaluate(() => !hnaxOn('enablePortfolio') && !hnaxOn('enableCinematicTour')), 'mọi cờ mặc định tắt');
-  ok(await W.evaluate(() => typeof shareSnapshot === 'function' && !('mau' in shareSnapshot(S.projects[0].id))), 'cờ tắt: link chủ nhà không đổi (không có mục công trình mẫu)');
-  await W.click('#hnaxCard summary').catch(() => {});
-  await W.click('[data-act=hnaxFlag][data-id=enablePortfolio]'); await W.waitForSelector('#pfCard');
-  ok(true, 'bật cờ → hiện thẻ Công trình mẫu');
-  ok(await W.locator('[data-act=hnaxFlag][data-id=enableHiggsfield]').isDisabled(), 'cờ chưa làm (tạo video AI…) bị khóa, không bật được');
-  // Tắt khẩn cấp
+  // Tính năng chính: luôn có, không nằm trong danh sách thử nghiệm, tắt khẩn cấp không ảnh hưởng
+  ok(await W.isVisible('#pfCard') && !(await W.$('[data-act=hnaxFlag][data-id=enablePortfolio]')), 'Công trình mẫu là tính năng chính: luôn có thẻ trong Cài đặt, không còn trong "Tính năng thử nghiệm"');
+  ok(await W.evaluate(() => typeof shareSnapshot === 'function' && !('mau' in shareSnapshot(S.projects[0].id))), 'chưa tạo link công trình mẫu: link chủ nhà không đổi');
   await W.click('#hnaxCard summary').catch(() => {});
   if (!(await W.isVisible('[data-id=killSwitch]'))) await W.click('#hnaxCard summary');
   await W.click('[data-act=hnaxFlag][data-id=killSwitch]'); await W.waitForTimeout(300);
-  ok(!(await W.$('#pfCard')) && await W.evaluate(() => !hnaxOn('enablePortfolio')), 'tắt khẩn cấp → Công trình mẫu biến mất ngay');
+  ok(await W.isVisible('#pfCard'), 'bật "Tắt khẩn cấp" tính năng thử nghiệm: Công trình mẫu vẫn chạy');
   if (!(await W.isVisible('[data-id=killSwitch]'))) await W.click('#hnaxCard summary');
-  await W.click('[data-act=hnaxFlag][data-id=killSwitch]'); await W.waitForSelector('#pfCard');
+  await W.click('[data-act=hnaxFlag][data-id=killSwitch]'); await W.waitForTimeout(300);
+  await W.click('#nav >> text=Dự án'); await W.waitForSelector('[data-act=openPortfolio]');
+  ok(true, 'trang Dự án có nút "🏠 Công trình mẫu"');
+  await W.click('#nav >> text=Cài đặt'); await W.waitForSelector('#pfCard');
   // Thêm công trình mẫu mới
   await W.click('[data-act=openPortfolio]'); await W.waitForSelector('#pfAdd');
   await W.click('#pfAdd'); await W.click('#pfNext');
