@@ -220,7 +220,20 @@ function parsePayText(text) {
   return out;
 }
 // Hạng mục trong báo giá / hợp đồng → mốc tiến độ (nhóm hạng mục → giai đoạn)
+// Báo giá thiết kế: mỗi đợt thanh toán là một giai đoạn (công việc + số ngày lấy mức cao), đợt thu khi duyệt / bàn giao thành mốc gắn thanh toán
+const DSG_GROUPS = ['Giai đoạn 1 – Mặt bằng', 'Giai đoạn 2 – Phối cảnh 3D', 'Giai đoạn 3 – Hồ sơ thiết kế'];
+function designRows(pays) {
+  const out = [];
+  (pays || []).forEach((x, i) => {
+    const group = pays.length === 3 ? DSG_GROUPS[i] : `Giai đoạn ${i + 1}`, days = Math.max(1, ...String(x.days || '').match(/\d+/g)?.map(Number) || [5]);
+    out.push({ group, name: String(x.note || x.label || `Giai đoạn ${i + 1}`).trim(), days, inc: true, src: true });
+    const link = autoLink(x.label);
+    if (link && link !== 'sign') { const nm = String(x.label).replace(/^khi\s+/i, '').trim(); out.push({ group, name: nm.charAt(0).toUpperCase() + nm.slice(1), days: 1, inc: true, src: true, pay: link }); }
+  });
+  return out;
+}
 function planFromQuote(q) {
+  if (q.form === 'design' && typeof designPays === 'function') return designRows(designPays(q));
   const out = [];
   let group = 'Thi công';
   for (const it of q.items || []) {
@@ -309,12 +322,13 @@ function progressLinkLabel(p) { const l = tasksOf(p.id); return l.length ? `Ti�
 // ---------- Thanh toán theo tiến độ (đợt 2) ----------
 // Hợp đồng thi công của dự án = báo giá hình thức Nhân công / Trọn gói thô đã soạn hợp đồng (ưu tiên báo giá đã duyệt, mới nhất)
 function contractFor(pid) {
-  const qs = S.quotes.filter(q => q.projectId === pid && (q.form === 'labor' || q.form === 'rough') && q.ct && q.ct.form === q.form && Array.isArray(q.ct.pay) && q.ct.pay.length);
+  let qs = S.quotes.filter(q => q.projectId === pid && (q.form === 'labor' || q.form === 'rough') && q.ct && q.ct.form === q.form && Array.isArray(q.ct.pay) && q.ct.pay.length);
+  if (!qs.length) qs = S.quotes.filter(q => q.projectId === pid && q.form === 'design' && q.ct && q.ct.form === 'design' && Array.isArray(q.ct.pay) && q.ct.pay.length);
   qs.sort((a, b) => (b.status === 'approved') - (a.status === 'approved') || String(b.date || '').localeCompare(String(a.date || '')));
   return qs[0] || null;
 }
 // Tự nhận mốc theo chữ trong "Thời điểm" của đợt: "Khi xong bê tông móng" → mốc đổ bê tông móng…
-const PAY_RULES = [['sign', /ký hợp đồng|tạm ứng/i], ['bangiao', /bàn giao|quyết toán/i], ['pct', /(\d+)\s*%\s*(khối lượng|tiến độ)/i], ['mong', /móng/i], ['san2', /sàn (tầng 2|lầu 1)/i], ['mai', /mái/i], ['xayto', /xây tô|tô trát/i], ['cua', /cửa|thiết bị|granite/i]];
+const PAY_RULES = [['sign', /ký hợp đồng|tạm ứng/i], ['bangiao', /bàn giao|quyết toán/i], ['duyet3d', /duyệt.*3d/i], ['pct', /(\d+)\s*%\s*(khối lượng|tiến độ)/i], ['mong', /móng/i], ['san2', /sàn (tầng 2|lầu 1)/i], ['mai', /mái/i], ['xayto', /xây tô|tô trát/i], ['cua', /cửa|thiết bị|granite/i]];
 function autoLink(label) {
   for (const [k, re] of PAY_RULES) { const m = re.exec(label || ''); if (m) return k === 'pct' ? 'pct:' + m[1] : k; }
   return '';
@@ -514,16 +528,7 @@ function pickPhotos(multiple = true, camera = false) {
   });
 }
 
-// Mẫu tiến độ thiết kế (chủ hệ thống sửa số ngày khi lập)
-const DSG_ROWS = [
-  { group: 'Thiết kế ý tưởng', name: 'Khảo sát hiện trạng, đo đạc, trao đổi nhu cầu', days: 2 },
-  { group: 'Thiết kế ý tưởng', name: 'Lập phương án ý tưởng (mặt bằng công năng, phối cảnh sơ bộ)', days: 7 },
-  { group: 'Thiết kế ý tưởng', name: 'Trao đổi, chỉnh sửa phương án theo góp ý', days: 5 },
-  { group: 'Thiết kế cơ sở', name: 'Phối cảnh 3D, mặt bằng hoàn chỉnh', days: 10 },
-  { group: 'Thiết kế cơ sở', name: 'Chủ nhà duyệt, chốt phương án', days: 2 },
-  { group: 'Hồ sơ kỹ thuật', name: 'Thiết kế kỹ thuật thi công (kiến trúc, kết cấu, điện nước)', days: 15 },
-  { group: 'Hồ sơ kỹ thuật', name: 'Lập dự toán, bàn giao hồ sơ thiết kế', days: 3 },
-];
+
 function openProgress(pid) {
   const p = proj(pid);
   if (!p) return;
@@ -561,7 +566,7 @@ function openProgress(pid) {
           ${quotes.map(q => `<option value="q:${q.id}"${setupSrc === 'q:' + q.id ? ' selected' : ''}>${q.ct ? 'Hợp đồng' : 'Báo giá'} ${esc(q.ct?.no || q.no || '')} – ${esc(FORMS[q.form]?.name || q.title || '')} (${(q.items || []).filter(i => !i.head && i.name).length} hạng mục)</option>`).join('')}
           <option value="paste"${setupSrc === 'paste' ? ' selected' : ''}>Dán danh sách công việc (từ hợp đồng, Excel, Zalo…)</option>
           <option value="tpl"${setupSrc === 'tpl' ? ' selected' : ''}>Mẫu nhà phố xây mới (chia theo từng tầng)</option>
-          <option value="dsg"${setupSrc === 'dsg' ? ' selected' : ''}>Mẫu tiến độ thiết kế (khảo sát → ý tưởng → cơ sở → kỹ thuật → bàn giao hồ sơ)</option></select></div>
+          <option value="dsg"${setupSrc === 'dsg' ? ' selected' : ''}>Mẫu tiến độ thiết kế (mặt bằng → phối cảnh 3D → hồ sơ thiết kế, theo báo giá thiết kế)</option></select></div>
         <div><label for="pgStart">Ngày khởi công</label><input type="date" id="pgStart" value="${esc(p.start || (old[0] && old[0].start) || today())}"></div>
         <div class="full"><label class="chk"><input type="checkbox" id="pgTet"${(p.breaks || []).length && !(p.breaks || []).some(b => b.tet) ? '' : ' checked'}> 🧧 Trừ ngày nghỉ Tết (khoảng 23 tháng Chạp – mùng 8, sửa được sau)</label></div>
       </div>
@@ -622,8 +627,8 @@ function openProgress(pid) {
           <div class="card mt" id="pgPreview"></div>`;
         preview();
       } else if (setupSrc === 'dsg') {
-        b.innerHTML = `<p class="small muted mb">Các bước thiết kế theo quy trình công ty. Sửa tên, số ngày hoặc bỏ bước không cần. Khi bắt đầu thi công: Tiến độ → Lập lại kế hoạch (bước thiết kế đã xong được giữ ở dạng đã xong nếu trùng tên).</p><div id="pgRows"></div>`;
-        rows = DSG_ROWS.map(r => ({ ...r, inc: true, src: true })); drawRows();
+        b.innerHTML = `<p class="small muted mb">3 giai đoạn theo báo giá thiết kế của công ty (đợt thu 40% khi chủ nhà duyệt 3D, 30% khi bàn giao hồ sơ). Sửa tên, số ngày hoặc bỏ bước không cần. Khi bắt đầu thi công: Tiến độ → Lập lại kế hoạch (bước thiết kế đã xong được giữ ở dạng đã xong nếu trùng tên).</p><div id="pgRows"></div>`;
+        rows = designRows(FORMS.design.pay); drawRows();
       } else if (setupSrc === 'paste') {
         b.innerHTML = `<p class="small muted mb">Dán danh mục công việc trong hợp đồng, mỗi dòng một việc. Dòng tên giai đoạn ghi dạng <b>I. Phần tháo dỡ</b>, <b>A. …</b> hoặc kết thúc bằng dấu “:”. Số ngày ghi cuối dòng, VD “Tháo dỡ trần thạch cao – 3 ngày” (không ghi thì mặc định 2 ngày).</p>
           <textarea id="pgPaste" rows="8" placeholder="I. Phần tháo dỡ&#10;Tháo dỡ trần, vách ngăn cũ – 3 ngày&#10;Đục bỏ gạch nền – 2 ngày&#10;II. Phần xây dựng&#10;Xây tường ngăn phòng khám – 4 ngày">${esc(p.planText || '')}</textarea>${extras}`;
@@ -631,6 +636,7 @@ function openProgress(pid) {
       } else {
         const q = S.quotes.find(x => x.id === setupSrc.slice(2));
         b.innerHTML = `<p class="small muted mb">Mỗi nhóm hạng mục trong ${q.ct ? 'hợp đồng' : 'báo giá'} thành một giai đoạn, mỗi hạng mục thành một mốc. Nhập số ngày cho từng mốc.</p>${extras}`;
+        if (q.form === 'design') { b.innerHTML = `<p class="small muted mb">Mỗi đợt thanh toán trong ${q.ct ? 'hợp đồng' : 'báo giá'} thiết kế thành một giai đoạn; đợt thu khi duyệt 3D / bàn giao hồ sơ thành mốc — xong mốc là app nhắc đến hạn thu.</p><div id="pgRows"></div>`; rows = planFromQuote(q); drawRows(); return; }
         rows = bookends(planFromQuote(q)); drawRows();
       }
     };

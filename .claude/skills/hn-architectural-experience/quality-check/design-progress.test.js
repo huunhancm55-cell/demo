@@ -13,10 +13,10 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   // Lập tiến độ thiết kế
   await W.click('#nav >> text=Dự án'); await W.evaluate(p => openProgress(p), pid);
   await W.selectOption('#pgSrc', 'dsg'); await W.waitForSelector('#pgRows .pg-sr');
-  ok(await W.locator('#pgRows .pg-sr').count() === 7, 'mẫu tiến độ thiết kế: 7 bước, sửa được như tiến độ thi công');
+  ok(await W.locator('#pgRows .pg-sr').count() === 5, 'mẫu tiến độ thiết kế: 5 mốc / 3 giai đoạn theo báo giá, sửa được như tiến độ thi công');
   await W.click('#pgCreate'); await W.waitForTimeout(500);
   const plan = await W.evaluate(p => tasksOf(p).map(t => t.group + '|' + t.name), pid);
-  ok(plan.length === 7 && plan[0].startsWith('Thiết kế ý tưởng|Khảo sát') && plan[6].startsWith('Hồ sơ kỹ thuật|Lập dự toán'), 'tạo kế hoạch: 3 giai đoạn Thiết kế ý tưởng → Thiết kế cơ sở → Hồ sơ kỹ thuật');
+  ok(plan.length === 5 && plan[0].startsWith('Giai đoạn 1 – Mặt bằng|Khảo sát') && plan[4].startsWith('Giai đoạn 3 – Hồ sơ thiết kế|'), 'tạo kế hoạch: Mặt bằng → Phối cảnh 3D → Hồ sơ thiết kế');
   await W.evaluate(p => { const t = tasksOf(p)[0]; t.done = true; t.doneDate = today(); save(); render(); }, pid);
   await W.click('[data-act=closeSheet]');
   // Phương án A gửi khách
@@ -33,7 +33,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await W.click('.pg-tabs [data-tab=rep]'); await W.waitForSelector('#wkDoc');
   await W.waitForFunction(() => /PHƯƠNG ÁN THIẾT KẾ/.test(document.querySelector('#wkDoc').textContent));
   const doc = await W.textContent('#wkDoc');
-  ok(/PHƯƠNG ÁN THIẾT KẾ/.test(doc) && /Phương án A/.test(doc) && /Gửi anh \/ chị xem/.test(doc) && /cập nhật trong tuần/.test(doc) && /Khảo sát hiện trạng/.test(doc), 'báo cáo tuần: tiến độ thiết kế (bước đã xong) + mục PHƯƠNG ÁN THIẾT KẾ có ảnh');
+  ok(/PHƯƠNG ÁN THIẾT KẾ/.test(doc) && /Phương án A/.test(doc) && /Gửi anh \/ chị xem/.test(doc) && /cập nhật trong tuần/.test(doc) && /Khảo sát, đo đạc/.test(doc), 'báo cáo tuần: tiến độ thiết kế (bước đã xong) + mục PHƯƠNG ÁN THIẾT KẾ có ảnh');
   await W.waitForFunction(() => document.querySelector('#wkDoc .wr-ds img'), null, { timeout: 8000 });
   await W.locator('#wkDoc').screenshot({ path: SP + '/t44-report.png' });
   await W.click('#shOn'); await W.waitForFunction(p => proj(p).share && proj(p).share.on, pid, { timeout: 20000 }); await W.waitForTimeout(500);
@@ -46,7 +46,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   const C = await (await b.newContext({ ...devices['iPhone 14'] })).newPage(); C.on('pageerror', e => errs.push('khách: ' + e.message));
   await C.goto(link); await C.waitForSelector('.xv-ds');
   const page = await C.textContent('#xv');
-  ok(/Phương án thiết kế/.test(page) && /Thiết kế ý tưởng/.test(page) && await C.isVisible('.xv-bar'), 'khách mở link: thấy phương án + tiến độ thiết kế (% hoàn thành, các giai đoạn)');
+  ok(/Phương án thiết kế/.test(page) && /Giai đoạn 1 – Mặt bằng/.test(page) && await C.isVisible('.xv-bar'), 'khách mở link: thấy phương án + tiến độ thiết kế (% hoàn thành, các giai đoạn)');
   await C.screenshot({ path: SP + '/t44-khach.png', fullPage: true });
   console.log(msg.split('\n').slice(0, 14).join(' | '));
   console.log('ERRORS:', errs); await b.close();
