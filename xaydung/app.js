@@ -71,7 +71,7 @@ const DB = {
 };
 
 const blank = () => ({
-  projects: [], quotes: [], logs: [], costs: [], docs: [], tasks: [], changes: [], materials: [], attend: [], workers: [],
+  projects: [], quotes: [], logs: [], costs: [], docs: [], tasks: [], changes: [], materials: [], attend: [], workers: [], freq: [],
   settings: { company: 'Công ty TNHH MTV Xây dựng Thương mại Hữu Nhân', phone: '0914 580 385', address: '364 Quang Trung, khóm 20, P. Tân Thành, Cà Mau', tax: '2001297621' },
   ui: { tab: 'projects', pid: '', ctype: '', dtype: '' },
 });
@@ -266,7 +266,10 @@ const badge = ([t, c]) => `<span class="badge ${c}">${t}</span>`;
 const CREW_TABS = ['today', 'projects', 'logs', 'settings'];
 const isCrew = () => !!(window.Sync && Sync.role && ['crew', 'supervisor'].includes(Sync.role()));
 const isSup = () => !!(window.Sync && Sync.role && Sync.role() === 'supervisor');
-const ROLE_NAME = { owner: 'Chủ thầu', supervisor: 'Giám sát', crew: 'Cai thợ / đội thợ' };
+const ROLE_NAME = { owner: 'Chủ thầu', supervisor: 'Giám sát', crew: 'Cai thợ / đội thợ', accountant: 'Kế toán' };
+// Kế toán: Tài chính, Hồ sơ, Cài đặt (máy chủ chỉ cho ghi chứng từ / thu chi / chấm công)
+const ACCT_TABS = ['today', 'costs', 'docs', 'settings'];
+const isAcct = () => !!(window.Sync && Sync.role && Sync.role() === 'accountant');
 
 // ---------- Màn hình đăng nhập khi mở app ----------
 // Có máy chủ đồng bộ thì phải đăng nhập mới vào app. Mất mạng mà máy này đã từng đăng nhập thì vẫn vào được.
@@ -427,8 +430,8 @@ function toast(msg) {
   clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2400);
 }
 function render() {
-  const crew = isCrew(), tabs = crew ? TABS.filter(t => CREW_TABS.includes(t[0])) : TABS;
-  if (!tabs.some(t => t[0] === S.ui.tab)) S.ui.tab = 'projects';
+  const crew = isCrew(), tabs = crew ? TABS.filter(t => CREW_TABS.includes(t[0])) : isAcct() ? TABS.filter(t => ACCT_TABS.includes(t[0])) : TABS;
+  if (!tabs.some(t => t[0] === S.ui.tab)) S.ui.tab = isAcct() ? 'costs' : 'projects';
   const tab = S.ui.tab;
   $('#nav').innerHTML = `<div class="brand"><img src="icon.svg" alt=""><span><b>HỮU NHÂN</b><small>${crew ? (isSup() ? 'Tài khoản giám sát' : 'Tài khoản cai thợ') : 'Quản lý công trình'}</small></span></div>` + tabs.map(([k, t, ic]) =>
     `<button data-act="tab" data-id="${k}" class="${k === tab ? 'on' : ''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ic}</svg>${t}${k === 'today' && window.todayCount ? (n => (n ? `<i class="nav-n">${n > 99 ? '99+' : n}</i>` : ''))(todayCount()) : ''}</button>`).join('');
@@ -585,6 +588,12 @@ const VIEWS = {
 
   settings() {
     const s = S.settings;
+    if (isAcct()) {
+      const me = Sync.me();
+      return `<div class="list">${Sync.card()}<div class="card"><div class="bold mb">🧾 Tài khoản kế toán</div><p class="small">${esc(me.name || me.email)}</p>
+        <p class="small muted mt">Kế toán nhập chứng từ, thu chi, công nợ, chấm công, lương và xuất báo cáo. Dự án, hợp đồng, ngân sách và cài đặt do chủ thầu quản lý.</p></div>
+        <div class="card"><div class="bold mb">Sao lưu</div><div class="btns"><button class="btn" data-act="backup">⬇ Xuất sao lưu</button></div></div></div>`;
+    }
     if (isCrew()) {
       const me = Sync.me();
       return `<div class="list">${Sync.card()}
@@ -752,7 +761,7 @@ function formProject(id) {
       S.tasks.filter(t => t.projectId === id).forEach(t => (t.photos || []).forEach(ph => DB.del('photos', ph)));
       S.changes.filter(c => c.projectId === id).forEach(c => (c.photos || []).forEach(ph => DB.del('photos', ph)));
       S.materials.filter(c => c.projectId === id).forEach(c => (c.photos || []).forEach(ph => DB.del('photos', ph)));
-      for (const k of ['quotes', 'logs', 'costs', 'docs', 'tasks', 'changes', 'materials', 'attend']) S[k] = (S[k] || []).filter(x => x.projectId !== id);
+      for (const k of ['quotes', 'logs', 'costs', 'docs', 'tasks', 'changes', 'materials', 'attend', 'freq']) S[k] = (S[k] || []).filter(x => x.projectId !== id);
       S.projects = S.projects.filter(x => x.id !== id);
       if (S.ui.pid === id) S.ui.pid = '';
     }),
@@ -1069,7 +1078,7 @@ async function backup() {
 }
 // Gói dự án: chỉ THÊM các mục chưa có (theo mã), không xóa hay ghi đè dữ liệu hiện có
 async function importPackage(d) {
-  const kinds = ['projects', 'quotes', 'logs', 'costs', 'docs', 'tasks', 'changes', 'materials', 'attend', 'workers'];
+  const kinds = ['projects', 'quotes', 'logs', 'costs', 'docs', 'tasks', 'changes', 'materials', 'attend', 'workers', 'freq'];
   const add = {};
   for (const k of kinds) add[k] = (Array.isArray(d[k]) ? d[k] : []).filter(r => r && typeof r.id === 'string' && !S[k].some(x => x.id === r.id));
   const total = kinds.reduce((t, k) => t + add[k].length, 0);
@@ -1149,6 +1158,8 @@ function sampleData() {
 }
 
 // ---------- Sự kiện ----------
+// Kế toán không sửa ngân sách / dự báo / cài đặt (máy chủ cũng chặn ghi dự án, cài đặt)
+const ACCT_DENY = ['finSetup', 'finFc', 'attWk', 'restore', 'sample', 'hnaxFlag'];
 const ACT = {
   tab: d => { if (isCrew() && !CREW_TABS.includes(d.id)) return; S.ui.tab = d.id; save(); render(); window.scrollTo(0, 0); },
   go: d => { if (isCrew() && !CREW_TABS.includes(d.tab)) return; S.ui.pid = d.id; S.ui.tab = d.tab; save(); render(); window.scrollTo(0, 0); },
@@ -1215,7 +1226,7 @@ const ACT = {
 };
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
-  if (el) { e.stopPropagation(); ACT[el.dataset.act]?.(el.dataset, el); }
+  if (el) { e.stopPropagation(); if (!(isAcct() && ACCT_DENY.includes(el.dataset.act))) ACT[el.dataset.act]?.(el.dataset, el); }
 });
 document.addEventListener('input', e => {
   const t = e.target;

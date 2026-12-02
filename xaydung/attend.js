@@ -64,10 +64,10 @@ function attWarn(pid) {
   const w = [], c = attCalc(pid);
   if (c.noRate.length) w.push({ lv: 'yellow', text: `${c.noRate.length} công nhân chưa có đơn giá công (${c.noRate.slice(0, 3).map(wName).join(', ')}) — chưa tính được tiền công`, go: 'team' });
   if (c.pend) w.push({ lv: c.oldest && c.oldest < isoD(new Date(Date.now() - 7 * 864e5)) ? 'red' : 'yellow', text: `${c.pend} công chưa xác nhận (${short(c.pendV)}) — chưa tính vào chi phí`, go: 'team' });
-  const byDay = new Map();
-  for (const a of S.attend || []) { if (a.u === 'off') continue; const k = a.workerId + '|' + a.date; byDay.set(k, (byDay.get(k) || 0) + attHours(a)); }
-  const bad = [...byDay].filter(([k, h]) => h > 12 && (S.attend || []).some(a => a.projectId === pid && a.workerId + '|' + a.date === k));
-  if (bad.length) w.push({ lv: 'yellow', text: `${bad.length} lượt chấm công tổng thời gian trong ngày > 12 giờ (${bad.slice(0, 2).map(([k, h]) => `${wName(k.split('|')[0])} ${fdate(k.split('|')[1])}: ${fmt(h)} giờ`).join('; ')})`, go: 'team' });
+  const byDay = new Map(), byU = new Map();
+  for (const a of S.attend || []) { if (a.u === 'off') continue; const k = a.workerId + '|' + a.date; byDay.set(k, (byDay.get(k) || 0) + attHours(a)); byU.set(k, (byU.get(k) || 0) + attUnits(a)); }
+  const bad = [...byDay].filter(([k, h]) => (h > 12 || byU.get(k) > 1.5) && (S.attend || []).some(a => a.projectId === pid && a.workerId + '|' + a.date === k));
+  if (bad.length) w.push({ lv: 'yellow', text: `${bad.length} lượt chấm công bất hợp lý (> 1,5 công hoặc > 12 giờ / ngày) (${bad.slice(0, 2).map(([k, h]) => `${wName(k.split('|')[0])} ${fdate(k.split('|')[1])}: ${fmt(h)} giờ`).join('; ')})`, go: 'team' });
   return w;
 }
 

@@ -51,3 +51,23 @@ Hồi quy: 35 bộ (t…t31 trừ t22, t34–t37) đạt; t36 cập nhật theo 
 1. **Nghiêm trọng:** lệnh hỏi máy chủ "đã bật chấm công chưa" (`sb.rpc(...).catch`) làm hỏng toàn bộ đồng bộ của tài khoản giám sát → sửa bằng try/await. Nếu lên app sẽ làm giám sát không đồng bộ được tiến độ / nhật ký.
 2. Công nhân mới do giám sát thêm không được gửi lên máy chủ (bộ lọc đồng bộ của đội thợ chỉ nhận bản ghi có công trình) → sửa; giám sát chỉ thêm mới, không sửa / xóa công nhân.
 3. Đơn giá công nhân mới mặc định "áp dụng từ hôm nay" làm các ngày công trước đó không có giá → đơn giá đầu tiên áp dụng mọi ngày.
+
+## Giai đoạn 2.5–2.7 + Giai đoạn 3 (02/12/2026)
+
+`field-finance.test.js` (mock `ATTEND=1 FIELD=1` = đã chạy `attend.sql` + `fieldops.sql`) — ✅ 29/29:
+- Dán ngân sách mã công tác từ Excel (Tab) → tự cộng 4 nhóm; định mức vật tư.
+- Giám sát (iPhone) gửi đề nghị vật tư (2 dòng + ảnh) và chi phí hiện trường "chi từ tạm ứng" → chủ thầu nhận, **chưa là chi phí / cam kết**, cảnh báo chờ duyệt.
+- Tạm ứng công trường 2 tr: tiền chi +2 tr, chi phí 0. Duyệt vật tư (đã nhận): cam kết 8,35 tr, nợ NCC 8,35 tr. Duyệt chi phí hiện trường trừ tạm ứng: chi phí 350 k, tiền chi không tính 2 lần, tạm ứng còn 1,65 tr. Hoàn ứng → quyết toán xong. Tạm ứng cũ chưa quyết toán → cảnh báo.
+- Xi măng 50 bao: dùng 30, điều chuyển 5, trả 5, hao hụt 2 → chi phí 32 bao, tồn 8, công trình nhận 5 (cam kết); tổng còn 45 bao = 4.275.000 ₫, công nợ giảm đúng phần trả hàng. Vượt định mức 30 bao → cảnh báo đỏ. Vượt ngân sách mã BT1 → cảnh báo đỏ.
+- Giám sát thấy đề nghị "Đã duyệt"; máy giám sát không có phiếu chi; API: không đọc được chi phí, sửa đề nghị đã duyệt → 403.
+- Đối chiếu thanh toán: đợt tạm ứng đến hạn chưa thu → cảnh báo; tạm ứng không tính doanh thu nghiệm thu.
+- Phân bổ 6 tr chi phí chung vào công trình → CPC công trình +6 tr; lợi nhuận toàn công ty chỉ trừ 4 tr chưa phân bổ.
+- Số dư tiền mặt / ngân hàng khớp tính tay. Biểu đồ dòng tiền 6 tháng + bảng số liệu.
+- Báo cáo tuần công trình + tháng công ty: đủ mục; in (hộp thoại in) + Excel. Chưa công trình nào đủ dữ liệu → lợi nhuận "chưa đủ dữ liệu".
+- Kế toán: chỉ 4 tab, thấy đủ số liệu, không có nút / không mở được màn sửa ngân sách; nhập chứng từ lên máy chủ; sửa ngân sách trên máy kế toán không lên máy chủ; đồng bộ không lỗi; API ghi dự án / cài đặt → 403.
+
+Hồi quy: 36 bộ (t…t31 trừ t22, t34–t39) đạt + các bộ giám sát (t21, t25, t27) đạt khi máy chủ đã chạy cả 2 file SQL. t36 cập nhật số tab (7).
+
+**Lỗi kiểm thử bắt được và đã sửa**
+1. Báo cáo tháng ghi lợi nhuận "0 ₫" và lợi nhuận toàn công ty âm khi **chưa công trình nào đủ dữ liệu** → nay "chưa đủ dữ liệu".
+2. Màn sửa ngân sách gọi thẳng (không qua nút) vẫn mở được với tài khoản kế toán → chặn trong hàm.

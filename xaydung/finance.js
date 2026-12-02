@@ -95,6 +95,7 @@ function finCalc(pid) {
   }
   const att = typeof attCalc === 'function' ? attCalc(pid) : null;
   if (att) Gg.NC += att.cost; // nhân công từ chấm công đã xác nhận
+  if (pid !== FIN_CO && typeof finOhFor === 'function') Gg.CPC += finOhFor(pid); // chi phí chung công ty đã phân bổ
   const G = FIN_GK.reduce((t, k) => t + Gg[k], 0), H = FIN_GK.reduce((t, k) => t + Hg[k], 0);
   // Ngân sách
   const bud = f.bud || {}, hasBud = FIN_GK.some(k => finNum(bud[k]) !== null);
@@ -114,7 +115,7 @@ function finCalc(pid) {
   const N = M === null ? null : D - M;
   // Dòng tiền
   const al = finAllocs(pid), open = finOpen(pid, al);
-  const cashOut = sum(cs.filter(c => finOwes(c)), finPaidNow) + sum(cs.filter(c => c.type === 'pay' && !c.void), c => c.amount);
+  const cashOut = sum(cs.filter(c => finOwes(c)), finPaidNow) + sum(cs.filter(c => c.type === 'pay' && !c.void), c => c.amount - sum(c.back || [], b => b.amount));
   const O = E - cashOut;
   const AP = sum(open, o => Math.max(0, o.left)), prepaid = sum(open, o => Math.max(0, -o.left));
   const AR = D === null ? null : D - E;
@@ -147,6 +148,7 @@ function finWarn(r, cs, set) {
   const late = r.open.filter(o => o.left > 0 && o.dueDate && o.dueDate < today());
   if (late.length) add('red', `${late.length} khoản nợ quá hạn thanh toán (${short(sum(late, o => o.left))})`, 'cash');
   if (typeof attWarn === 'function') w.push(...attWarn(r.p.id));
+  if (typeof finWarn2 === 'function') w.push(...finWarn2(r));
   if (r.f.fcAt && r.fcAge > set.staleDays) add('yellow', `Dự báo chi phí còn lại chưa cập nhật ${r.fcAge} ngày`, 'fc');
   if (!r.f.fcAt && cs.some(finIsCost)) add('yellow', 'Chưa nhập chi phí còn phải thực hiện — chưa dự báo được lợi nhuận', 'fc');
   return w;
@@ -162,7 +164,7 @@ function finDups(cs) {
 }
 
 // ---------- Giao diện ----------
-const FIN_TABS = [['ov', 'Tổng quan'], ['bud', 'Ngân sách'], ['log', 'Nhật ký chi phí'], ['team', 'Nhân công & tổ đội'], ['cash', 'Thu chi & công nợ']];
+const FIN_TABS = [['ov', 'Tổng quan'], ['bud', 'Ngân sách'], ['log', 'Nhật ký chi phí'], ['team', 'Nhân công & tổ đội'], ['cash', 'Thu chi & công nợ'], ['req', 'Đề nghị'], ['rep', 'Báo cáo']];
 const finTab = () => (FIN_TABS.some(t => t[0] === S.ui.ftab) ? S.ui.ftab : 'ov');
 const lvBadge = lv => `<span class="fin-dot ${lv}" aria-label="${{ red: 'Cần xử lý', yellow: 'Cần theo dõi', green: 'Trong kiểm soát' }[lv]}"></span>`;
 const finRow = (k, v, cls = '') => `<div class="fin-kv ${cls}"><span>${k}</span><b class="num">${v}</b></div>`;
@@ -175,8 +177,8 @@ function finView() {
   finEnsure();
   const t = finTab(), pid = S.ui.pid;
   const head = `<div class="fin-env small">🧪 Tính năng thử nghiệm — Tài chính &amp; chi phí. Số liệu chỉ chủ thầu xem; đội thợ, giám sát và link chủ nhà không thấy.</div>
-    <div class="chips fin-tabs" role="tablist">${FIN_TABS.map(([k, n]) => `<button class="chip ${t === k ? 'on' : ''}" role="tab" aria-selected="${t === k}" data-act="finTab" data-id="${k}">${n}</button>`).join('')}</div>`;
-  return head + ({ ov: pid ? finProjectOv : finDash, bud: finBudView, log: finLogView, team: pid => (typeof attTeamView === 'function' ? attTeamView(pid) : finTeamViewSub(pid)), cash: finCashView }[t])(pid);
+    <div class="chips fin-tabs" role="tablist">${FIN_TABS.map(([k, n]) => { const c = k === 'req' ? (S.freq || []).filter(x => x.status === 'req' && (!pid || x.projectId === pid)).length : 0; return `<button class="chip ${t === k ? 'on' : ''}" role="tab" aria-selected="${t === k}" data-act="finTab" data-id="${k}">${n}${c ? ` <b class="fin-cnt">${c}</b>` : ''}</button>`; }).join('')}</div>`;
+  return head + ({ ov: pid ? finProjectOv : finDash, bud: finBudView, log: finLogView, team: pid => (typeof attTeamView === 'function' ? attTeamView(pid) : finTeamViewSub(pid)), cash: finCashView, req: p => (typeof fqView === 'function' ? fqView(p) : ''), rep: p => (typeof finRepView === 'function' ? finRepView(p) : '') }[t])(pid);
 }
 // Tổng quan toàn công ty
 function finDash() {
@@ -200,7 +202,8 @@ function finDash() {
     <div class="stat"><div class="k">Lãi gộp đã thực hiện (${Ns.length} công trình)</div><div class="v num">${Ns.length ? short(sum(Ns, r => r.N)) : '<span class="fin-na">chưa đủ</span>'}</div></div>
     <div class="stat"><div class="k">Chi phí quản lý chung công ty</div><div class="v num">${short(co ? co.G : 0)}</div></div>
   </div>
-  <p class="small muted mb">Lợi nhuận công trình chưa trừ chi phí quản lý chung công ty. Lợi nhuận toàn công ty (dự báo) = ${Ks.length ? `<b class="num">${short(sum(Ks, r => r.K) - (co ? co.G : 0))}</b>` : 'chưa đủ dữ liệu'}.</p>
+  ${(() => { const al = typeof finOhTotal === 'function' ? finOhTotal() : 0, un = (co ? co.G : 0) - al; return `<p class="small muted mb">Lợi nhuận công trình đã trừ phần chi phí chung được phân bổ (${short(al)}). Lợi nhuận toàn công ty (dự báo) = lợi nhuận các công trình − chi phí chung chưa phân bổ ${short(un)} = ${Ks.length ? `<b class="num">${short(sum(Ks, r => r.K) - un)}</b>` : 'chưa đủ dữ liệu'}.</p>`; })()}
+  ${typeof finDash2 === 'function' ? finDash2() : ''}
   <div class="list cols">${rs.map(finCard).join('') || '<p class="muted">Không có công trình phù hợp.</p>'}</div>`;
 }
 function finCard(r) {
@@ -227,13 +230,14 @@ function finProjectOv(pid) {
     ['O. Dòng tiền ròng = thực thu − thực chi', money(r.O)],
   ];
   return `<div class="card mb"><div class="row between wrap" style="gap:8px"><div><div class="bold">${lvBadge(r.level)} ${esc(r.p.name)}</div><div class="small muted">${ct ? ct.name : '<b>Chưa phân loại hợp đồng</b>'}${r.target !== null ? ` · lợi nhuận mục tiêu ${finPct(r.target)}` : ''}</div></div>
-      <div class="btns"><button class="btn sm" data-act="finSetup" data-id="${pid}">⚙ Thiết lập hợp đồng &amp; ngân sách</button><button class="btn sm" data-act="finFc" data-id="${pid}">📈 Cập nhật chi phí còn lại</button></div></div>
+      ${typeof isAcct === 'function' && isAcct() ? '<span class="small muted">Kế toán: chỉ xem ngân sách / dự báo</span>' : `<div class="btns"><button class="btn sm" data-act="finSetup" data-id="${pid}">⚙ Thiết lập hợp đồng &amp; ngân sách</button><button class="btn sm" data-act="finFc" data-id="${pid}">📈 Cập nhật chi phí còn lại</button></div>`}</div>
     ${r.miss.length ? `<p class="small fin-miss mt">Chưa đủ dữ liệu để dự báo lợi nhuận: thiếu ${r.miss.join(', ')}.</p>` : ''}</div>
   ${r.warn.length ? `<div class="card mb"><div class="bold small mb">Cảnh báo</div>${r.warn.map(w => `<button class="fin-w ${w.lv}" data-act="finGo" data-id="${pid}|${w.go}">${esc(w.text)}</button>`).join('')}</div>` : '<div class="card mb fin-w green">Trong kiểm soát — chưa có cảnh báo</div>'}
   <div class="card mb"><div class="bold small mb">Chi phí theo 4 nhóm</div>${FIN_GK.map(k => `<div class="fin-g"><div class="row between small"><span><b>${k}</b> ${FIN_G[k]}</span><span class="num">${short(r.Gg[k])}${r.Hg[k] ? ` + cam kết ${short(r.Hg[k])}` : ''}${r.Fg ? ` / ${short(r.Fg[k])}` : ''}</span></div>${r.Fg ? finBar(r.Gg[k], r.Hg[k], r.Fg[k]) : ''}</div>`).join('')}
     ${r.owner.n ? `<p class="small muted mt">Vật tư chủ đầu tư cấp: ${r.owner.n} phiếu (giá trị tham khảo ${short(r.owner.v)}) — chỉ theo dõi, không tính vào giá vốn.</p>` : ''}
     ${r.behalf.v ? `<p class="small muted mt">Chi hộ chủ đầu tư (cần thu lại): ${short(r.behalf.v)} — không tính vào giá vốn.</p>` : ''}</div>
   <div class="card mb fin-ind">${lines.map(([k, v]) => finRow(k, v, /^[KL]\./.test(k) && r.K !== null && r.K < 0 ? 'neg' : '')).join('')}</div>
+  ${typeof finReconHTML === 'function' ? finReconHTML(pid) : ''}
   <div class="card mb"><div class="bold small mb">Công nợ</div>${finRow('Phải thu chủ đầu tư (D − E)', r.AR === null ? '<span class="fin-na">chưa đủ dữ liệu</span>' : r.AR < 0 ? `${money(-r.AR)} <small>khách ứng trước</small>` : money(r.AR))}${finRow('Phải trả nhà cung cấp / tổ đội', money(r.AP))}${r.prepaid ? finRow('Đã ứng trước cho NCC / tổ đội', money(r.prepaid)) : ''}</div>`;
 }
 // Ngân sách
@@ -241,9 +245,11 @@ function finBudView(pid) {
   if (!pid || pid === FIN_CO) return '<p class="muted">Chọn một công trình ở ô "Dự án" phía trên để xem và lập ngân sách.</p>';
   const r = finCalc(pid), f = r.f, revs = f.revs || [];
   const target = r.C !== null && r.target !== null ? r.C * (1 - r.target / 100) : null;
-  return `<div class="card mb"><div class="row between wrap" style="gap:8px"><b>Ngân sách công trình</b><button class="btn sm primary" data-act="finSetup" data-id="${pid}">${r.Fg ? 'Điều chỉnh' : 'Lập ngân sách'}</button></div>
+  return `<div class="card mb"><div class="row between wrap" style="gap:8px"><b>Ngân sách công trình</b>${typeof isAcct === 'function' && isAcct() ? '' : `<button class="btn sm primary" data-act="finSetup" data-id="${pid}">${r.Fg ? 'Điều chỉnh' : 'Lập ngân sách'}</button>`}</div>
     ${target !== null ? `<p class="small muted mt">Ngân sách chi phí mục tiêu = doanh thu dự kiến × (1 − ${finPct(r.target)}) = <b class="num">${money(target)}</b></p>` : ''}
     ${r.Fg ? `<div class="mt">${FIN_GK.map(k => finRow(`${k} – ${FIN_G[k]}`, money(r.Fg[k]))).join('')}${finRow('Tổng ngân sách', money(r.F), 'bold')}</div>` : r.F ? `<p class="small mt">Ngân sách tổng (từ hồ sơ dự án): <b class="num">${money(r.F)}</b> — chưa chia theo 4 nhóm.</p>` : '<p class="small muted mt">Chưa có ngân sách.</p>'}
+    ${(f.codes || []).length ? `<div class="bold small mt mb">Theo mã công tác</div>${f.codes.map(k => { const u = sum(S.costs.filter(c => c.projectId === pid && (finIsCost(c) || finIsCommit(c)) && (c.code || '').toLowerCase() === k.code.toLowerCase()), finCostVal); return `<div class="fin-g"><div class="row between small"><span><b>${esc(k.code)}</b> ${esc(k.name || '')}</span><span class="num">${short(u)} / ${short(+k.amount || 0)}</span></div>${finBar(u, 0, +k.amount || 0)}</div>`; }).join('')}` : ''}
+    ${(f.norms || []).length ? `<div class="bold small mt mb">Định mức vật tư</div>${f.norms.map(n => { const u = sum(S.costs.filter(c => c.projectId === pid && finIsCost(c) && c.qty && (c.desc || '').toLowerCase().includes(n.name.toLowerCase()) && (!n.unit || (c.unit || '').toLowerCase() === n.unit.toLowerCase())), c => +c.qty); return `<div class="fin-g"><div class="row between small"><span>${esc(n.name)}</span><span class="num">${fmt(u)} / ${fmt(+n.qty || 0)} ${esc(n.unit || '')}</span></div>${finBar(u, 0, +n.qty || 0)}</div>`; }).join('')}` : ''}
     ${r.stages.length ? `<div class="bold small mt mb">Theo giai đoạn</div>${r.stages.map(s => `<div class="fin-g"><div class="row between small"><span>${esc(s.name)}</span><span class="num">${short(s.used)} / ${short(+s.amount || 0)}</span></div>${finBar(s.used, 0, +s.amount || 0)}</div>`).join('')}` : ''}</div>
   <div class="card"><div class="bold small mb">Lịch sử ngân sách</div>${revs.length ? revs.slice().reverse().map((v, i) => `<div class="fin-rev small"><b>${i === revs.length - 1 ? 'Ngân sách gốc' : 'Điều chỉnh'}</b> · ${new Date(v.at).toLocaleString('vi-VN')} · tổng <b class="num">${money(FIN_GK.reduce((t, k) => t + (+v.bud[k] || 0), 0))}</b>${v.reason ? `<br><span class="muted">Lý do: ${esc(v.reason)}</span>` : ''}</div>`).join('') : '<p class="small muted">Chưa có.</p>'}</div>`;
 }
@@ -298,12 +304,13 @@ function finCashView(pid) {
   const flow = finPeriod(all.filter(c => (c.type === 'thu' || c.type === 'pay' || (finOwes(c) && finPaidNow(c) > 0)) && !c.void)).sort(byDateDesc);
   const parties = new Map(); for (const o of open) parties.set(o.party || '(chưa ghi tên)', (parties.get(o.party || '(chưa ghi tên)') || 0) + o.left);
   return `<div class="btns mb"><button class="btn primary" data-act="finPay">− Trả tiền</button><button class="btn" data-act="finRcv">+ Thu tiền chủ đầu tư</button></div>
+    ${typeof finAdvHTML === 'function' ? finAdvHTML(pid) : ''}
     <div class="card mb"><div class="bold small mb">Còn phải trả theo người nhận</div>${[...parties].sort((a, b) => b[1] - a[1]).map(([n, v]) => finRow(esc(n), money(v))).join('') || '<p class="small muted">Không còn nợ.</p>'}</div>
     <div class="card mb"><div class="bold small mb">Các khoản còn nợ</div>${open.map(o => `<div class="row between fin-open small" style="gap:8px"><span class="grow clip">${esc(o.party || '—')} · ${esc(o.label)}${pid ? '' : ' · ' + esc(pname(o.rec.projectId))}${o.dueDate ? ` · hạn ${fdate(o.dueDate)}${o.dueDate < today() ? ' <b class="neg">quá hạn</b>' : ''}` : ''}</span><b class="num">${money(o.left)}</b><button class="btn sm" data-act="finPay" data-id="|${o.ref}">Trả</button></div>`).join('') || '<p class="small muted">Không còn khoản nợ.</p>'}</div>
     ${finPerChips()}
     <div class="list mt">${flow.map(c => {
-      const inn = c.type === 'thu', v = c.type === 'pay' ? c.amount : inn ? c.amount : finPaidNow(c);
-      const label = inn ? (c.desc || 'Thu tiền chủ đầu tư') : c.type === 'pay' ? `Trả ${c.party || ''}${(c.allocs || []).length ? ` (đối trừ ${c.allocs.length} khoản)` : ' (ứng trước)'}` : `Trả khi ghi chi phí: ${c.desc || ''}`;
+      const inn = c.type === 'thu', v = c.type === 'pay' ? c.amount - sum(c.back || [], b => b.amount) : inn ? c.amount : finPaidNow(c);
+      const label = inn ? (c.desc || 'Thu tiền chủ đầu tư') : c.adv === 'site' ? `Tạm ứng công trường: ${c.party || ''}` : c.type === 'pay' ? `Trả ${c.party || ''}${(c.allocs || []).length ? ` (đối trừ ${c.allocs.length} khoản)` : ' (ứng trước)'}` : `Trả khi ghi chi phí: ${c.desc || ''}`;
       return `<div class="card tap row" data-act="${inn ? 'finRcv' : c.type === 'pay' ? 'finPay' : 'finCost'}" data-id="${c.id}" style="gap:10px"><div class="grow" style="min-width:0"><div class="bold clip">${esc(label)}</div><div class="small muted clip">${fdate(c.date)}${pid ? '' : ' · ' + esc(finPname(c.projectId))}${c.method ? ' · ' + (c.method === 'bank' ? 'Chuyển khoản' : 'Tiền mặt') : ''}</div></div><b class="num ${inn ? 'pos' : 'neg'}">${inn ? '+' : '−'}${money(v)}</b></div>`;
     }).join('') || '<p class="muted">Chưa có giao dịch.</p>'}</div>`;
 }
@@ -321,6 +328,7 @@ function finCtSuggest(pid) {
 }
 // Thiết lập hợp đồng & ngân sách (lưu bản gốc + lịch sử điều chỉnh, không ghi đè lặng lẽ)
 function finSetup(pid) {
+  if (typeof isAcct === 'function' && isAcct()) return toast('Ngân sách và dự báo do chủ thầu cập nhật');
   const p = proj(pid); if (!p) return;
   const f = p.fin || {}, sug = finCtSuggest(pid), b = f.bud || {};
   const el = finSheet('Hợp đồng & ngân sách', `<div class="fields">
@@ -332,6 +340,8 @@ function finSetup(pid) {
     <div class="full"><label>Ngân sách theo 4 nhóm (₫)</label><p class="small muted" id="fsSugB"></p></div>
     ${FIN_GK.map(k => `<div><label for="fsB${k}">${k} – ${FIN_G[k]}</label><input id="fsB${k}" data-money inputmode="numeric" class="right" value="${finNum(b[k]) !== null ? fmt(b[k]) : ''}"></div>`).join('')}
     <div class="full"><label for="fsS">Ngân sách theo giai đoạn <span class="small muted">— mỗi dòng: Tên giai đoạn | số tiền (không bắt buộc)</span></label><textarea id="fsS" rows="3" placeholder="Phần móng | 250000000&#10;Phần thân | 600000000">${esc((f.stages || []).map(s => `${s.name} | ${s.amount}`).join('\n'))}</textarea></div>
+    <div class="full"><label for="fsK">Ngân sách theo mã công tác (mức 2, không bắt buộc) <span class="small muted">— mỗi dòng: Mã | Tên | Nhóm | Số tiền. Dán thẳng từ Excel được (cột cách bằng Tab)</span></label><textarea id="fsK" rows="3" placeholder="BT1 | Bê tông móng | VL | 120000000">${esc((f.codes || []).map(k => [k.code, k.name, k.grp, k.amount].join(' | ')).join('\n'))}</textarea><button type="button" class="linkbtn small" id="fsKB">Lấy ngân sách 4 nhóm = tổng theo mã công tác</button></div>
+    <div class="full"><label for="fsNm">Định mức vật tư (không bắt buộc) <span class="small muted">— mỗi dòng: Tên vật tư | Khối lượng | ĐVT</span></label><textarea id="fsNm" rows="2" placeholder="Xi măng | 420 | bao&#10;Thép | 12500 | kg">${esc((f.norms || []).map(n => [n.name, n.qty, n.unit].join(' | ')).join('\n'))}</textarea></div>
     ${(f.revs || []).length ? `<div class="full"><label for="fsR">Lý do điều chỉnh ngân sách *</label><input id="fsR" placeholder="VD: Chủ nhà đổi gạch ốp, phát sinh PS-02 đã duyệt"></div>` : ''}
   </div>`, `<button class="btn primary" type="submit" form="finF">Lưu</button>`);
   const ctN = () => { const v = $('#fsCt', el).value; $('#fsCtN', el).textContent = v ? FIN_CT[v].note : ''; };
@@ -339,6 +349,8 @@ function finSetup(pid) {
   if ($('#fsSug', el)) $('#fsSug', el).onclick = () => { $('#fsCt', el).value = sug; ctN(); };
   const sugB = () => { const a = num($('#fsA', el).value) + (typeof changeSummary === 'function' ? changeSummary(pid).approved : 0), t = dec($('#fsT', el).value); $('#fsSugB', el).innerHTML = a && $('#fsT', el).value ? `Ngân sách mục tiêu = ${short(a)} × (1 − ${fmt(t)}%) = <b class="num">${money(a * (1 - t / 100))}</b>` : 'Nhập giá trị hợp đồng và lợi nhuận mục tiêu để có gợi ý.'; };
   el.addEventListener('input', sugB); sugB();
+  const parseCodes = () => $('#fsK', el).value.split('\n').map(l => l.split(/\t|\|/).map(x => x.trim())).filter(x => x[0]).map(([code, name, grp, amount]) => ({ code, name: name || '', grp: FIN_GK.includes((grp || '').toUpperCase()) ? grp.toUpperCase() : 'VL', amount: num(amount) }));
+  $('#fsKB', el).onclick = () => { const ks = parseCodes(); if (!ks.length) return toast('Chưa có dòng mã công tác'); for (const k of FIN_GK) $('#fsB' + k, el).value = fmt(sum(ks.filter(x => x.grp === k), x => x.amount)) || ''; toast('Đã điền ngân sách 4 nhóm'); };
   $('#finF', el).onsubmit = e => {
     e.preventDefault();
     const bud = Object.fromEntries(FIN_GK.map(k => [k, $('#fsB' + k, el).value.trim() ? num($('#fsB' + k, el).value) : null]));
@@ -349,13 +361,15 @@ function finSetup(pid) {
     if (changed && last && !reason) { toast('Ghi lý do điều chỉnh ngân sách'); return $('#fsR', el).focus(); }
     if (changed) revs.push({ at: new Date().toISOString(), bud, reason: last ? reason : 'Ngân sách gốc' });
     const t = $('#fsT', el).value.trim();
-    p.fin = { ...f, ctype: $('#fsCt', el).value, contractNet: $('#fsA', el).value.trim() ? num($('#fsA', el).value) : null, target: t ? dec(t) : null,
+    const norms = $('#fsNm', el).value.split('\n').map(l => l.split(/\t|\|/).map(x => x.trim())).filter(x => x[0]).map(([name, qty, unit]) => ({ name, qty: dec(qty), unit: unit || '' }));
+    p.fin = { ...f, codes: parseCodes(), norms, ctype: $('#fsCt', el).value, contractNet: $('#fsA', el).value.trim() ? num($('#fsA', el).value) : null, target: t ? dec(t) : null,
       accManual: $('#fsD', el).value.trim() ? num($('#fsD', el).value) : null, bud: hasB ? bud : f.bud, stages, revs };
     closeSheet(); save(); render(); toast(changed && last ? 'Đã lưu điều chỉnh ngân sách (giữ lịch sử)' : 'Đã lưu');
   };
 }
 // Cập nhật chi phí còn phải thực hiện (cuối tuần)
 function finFc(pid) {
+  if (typeof isAcct === 'function' && isAcct()) return toast('Ngân sách và dự báo do chủ thầu cập nhật');
   const r = finCalc(pid); if (!r) return;
   const fc = r.f.fc || {};
   const el = finSheet('Chi phí còn phải thực hiện', `<p class="small muted mb">Ước tính số tiền <b>còn phải chi</b> tới khi hoàn thành cho từng nhóm, <b>đã gồm</b> phần đã đặt hàng / giao khoán chưa nghiệm thu (cam kết). Không để trống: chưa rõ thì ghi ước tính.</p>
@@ -412,7 +426,7 @@ function finCost(id) {
     <div class="mt"><button type="button" class="btn sm" id="fcPh">📷 ${v.docId ? 'Thêm ảnh chứng từ' : 'Chụp / tải ảnh chứng từ'}</button><input type="file" id="fcFile" accept="image/*,application/pdf" multiple hidden><span class="small muted" id="fcPhN">${v.docId ? ` ${((S.docs.find(d => d.id === v.docId) || {}).files || []).length} tệp đính kèm` : ''}</span></div>
     ${!c ? `<label class="chk row mt" style="gap:8px"><input type="checkbox" id="fcDr"> Lưu nháp (chưa tính vào chi phí)</label>` : ''}
     ${c && (c.hist || []).length ? `<details class="mt"><summary class="small">Lịch sử chỉnh sửa (${c.hist.length})</summary>${c.hist.slice().reverse().map(h => `<div class="small muted fin-rev">${new Date(h.at).toLocaleString('vi-VN')}: trước đó ${money(h.v.amount)} · ${esc(h.v.desc || '')}${h.why ? ' — ' + esc(h.why) : ''}</div>`).join('')}</details>` : ''}`,
-    `${!c ? '<button class="btn" type="button" id="fcDup">⧉ Nhân bản phiếu gần nhất</button>' : ''}${c && !voided ? `<button class="btn danger" type="button" id="fcDel">${locked ? 'Hủy phiếu' : 'Xóa nháp'}</button>` : ''}${c && c.draft ? '<button class="btn" type="button" id="fcOk">Xác nhận</button>' : ''}${voided ? '' : '<button class="btn primary" type="submit" form="finF">Lưu</button>'}`);
+    `${c && locked && !voided && c.grp === 'VL' && c.st !== 'order' && typeof finMatOp === 'function' ? `<details class="fin-mat"><summary class="btn">Vật tư ▾</summary><div>${(c.st === 'stock' ? ['use', 'xfer', 'ret', 'loss'] : ['xfer', 'ret', 'loss']).map(o => `<button class="btn sm" type="button" data-act="finMat" data-id="${c.id}|${o}">${FM_OP[o]}</button>`).join('')}</div></details>` : ''}${!c ? '<button class="btn" type="button" id="fcDup">⧉ Nhân bản phiếu gần nhất</button>' : ''}${c && !voided ? `<button class="btn danger" type="button" id="fcDel">${locked ? 'Hủy phiếu' : 'Xóa nháp'}</button>` : ''}${c && c.draft ? '<button class="btn" type="button" id="fcOk">Xác nhận</button>' : ''}${voided ? '' : '<button class="btn primary" type="submit" form="finF">Lưu</button>'}`);
   let grp = v.grp || finGrp(v), pm = v.paidMode, files = [];
   const seg = (box, attr, val) => $$(`#${box} [${attr}]`, el).forEach(b => b.classList.toggle('primary', b.getAttribute(attr) === val));
   $('#fcG', el).onclick = e => { const b = e.target.closest('[data-g]'); if (b) { grp = b.dataset.g; seg('fcG', 'data-g', grp); } };

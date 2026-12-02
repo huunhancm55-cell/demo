@@ -27,7 +27,7 @@ const TR = 1e6;
   await W.click('[data-act=hnaxFlag][data-id=enableCostControl]'); await W.waitForTimeout(300);
   ok(await W.isVisible('#nav >> text=Tài chính'), 'bật cờ → menu "Tài chính" (thay chỗ Chi phí, không thêm màn hình nhập trùng)');
   await W.click('#nav >> text=Tài chính'); await W.waitForSelector('.fin-tabs');
-  ok(await W.locator('.fin-tabs .chip').count() === 5 && await W.isVisible('.fin-env'), 'có 5 chức năng + nhãn môi trường thử nghiệm');
+  ok(await W.locator('.fin-tabs .chip').count() === 7 && await W.isVisible('.fin-env'), 'có 7 chức năng (thêm Đề nghị, Báo cáo) + nhãn môi trường thử nghiệm');
   // Thiết lập hợp đồng cho từng công trình qua giao diện
   const setup = async (pid, ct, A, target, bud) => {
     await W.selectOption('#pfilter', pid); await W.click('[data-act=finTab][data-id=ov]'); await W.click('[data-act=finSetup]');

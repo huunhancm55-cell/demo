@@ -55,6 +55,10 @@ http.createServer((req, res) => {
     const crewSees = r => crew && ((['tasks', 'logs'].includes(r.kind) && ((r.data && me.projects.includes(r.data.projectId)) || (r.deleted && !r.data))) || (me.role === 'supervisor' && r.kind === 'docs' && !r.deleted && r.data && r.data.type === 'Biên bản nghiệm thu' && me.projects.includes(r.data.projectId)));
     // supabase/attend.sql (giám sát chấm công) — bật bằng biến môi trường ATTEND=1
     const sup = me && me.role === 'supervisor' && process.env.ATTEND === '1';
+    // supabase/fieldops.sql — bật bằng FIELD=1: đề nghị của giám sát (freq) + vai trò kế toán
+    const fld = me && me.role === 'supervisor' && process.env.FIELD === '1', acc = me && me.role === 'accountant' && process.env.FIELD === '1';
+    const fqSees = r => fld && r.kind === 'freq' && r.data && me.projects.includes(r.data.projectId);
+    const fqWrite = (r, old) => fld && r.kind === 'freq' && !r.deleted && r.data && me.projects.includes(r.data.projectId) && r.data.status === 'req' && (!old || (old.data && me.projects.includes(old.data.projectId) && old.data.status === 'req'));
     const attSees = r => sup && r.data && ((r.kind === 'attend' && me.projects.includes(r.data.projectId)) || (r.kind === 'workers' && (r.data.projects || []).some(x => me.projects.includes(x))));
     const attWrite = (r, old) => sup && !r.deleted && r.data && (r.kind === 'attend' ? me.projects.includes(r.data.projectId) && !('ok' in r.data) && (!old || (old.data && me.projects.includes(old.data.projectId) && !('ok' in old.data))) : r.kind === 'workers' ? !old && (r.data.projects || []).some(x => me.projects.includes(x)) : false);
     const sel = list => {
@@ -105,18 +109,20 @@ http.createServer((req, res) => {
       if (req.method === 'PATCH') { const r = memberRows.get(val); if (r) Object.assign(r, JSON.parse(buf)); return send(res, 204); }
       if (req.method === 'DELETE') { memberRows.delete(val); return send(res, 204); }
     }
+    if (p === '/rest/v1/rpc/hn_field_on') return process.env.FIELD === '1' ? send(res, 200, true) : send(res, 404, { code: 'PGRST202', message: 'Could not find the function public.hn_field_on' });
     if (p === '/rest/v1/rpc/hn_attend_on') return process.env.ATTEND === '1' ? send(res, 200, true) : send(res, 404, { code: 'PGRST202', message: 'Could not find the function public.hn_attend_on' });
     if (p === '/rest/v1/records') {
       if (!email) return send(res, 401, { message: 'JWT required' });
       if (req.method === 'GET') {
         stats.selects++;
-        if (!member && !crew) return send(res, 200, []);
-        return send(res, 200, sel([...rows.values()].filter(r => member || crewSees(r) || attSees(r))));
+        if (acc) return send(res, 200, sel([...rows.values()]));
+        return send(res, 200, sel([...rows.values()].filter(r => member || crewSees(r) || attSees(r) || fqSees(r))));
       }
       if (req.method === 'POST') {
         const deny = () => send(res, 403, { code: '42501', message: 'new row violates row-level security policy for table "records"', details: null, hint: null });
-        if (!member && !crew) return deny();
-        if (crew) for (const r of [].concat(JSON.parse(buf))) { const old = rows.get(r.id); if (['attend', 'workers'].includes(r.kind)) { if (!attWrite(r, old)) { stats.denied = (stats.denied || 0) + 1; return deny(); } continue; } if (!crewSees(r) || (old && !(old.data && crewSees(old)))) { stats.denied = (stats.denied || 0) + 1; return deny(); } }
+        if (!member && !crew && !acc) return deny();
+        if (acc) for (const r of [].concat(JSON.parse(buf))) if (!['costs', 'docs', 'attend', 'workers', 'freq'].includes(r.kind)) { stats.denied = (stats.denied || 0) + 1; return deny(); }
+        if (crew) for (const r of [].concat(JSON.parse(buf))) { const old = rows.get(r.id); if (r.kind === 'freq') { if (!fqWrite(r, old)) { stats.denied = (stats.denied || 0) + 1; return deny(); } continue; } if (['attend', 'workers'].includes(r.kind)) { if (!attWrite(r, old)) { stats.denied = (stats.denied || 0) + 1; return deny(); } continue; } if (!crewSees(r) || (old && !(old.data && crewSees(old)))) { stats.denied = (stats.denied || 0) + 1; return deny(); } }
         if (!/merge-duplicates/.test(req.headers.prefer || '')) return send(res, 409, { message: 'duplicate key' });
         for (const r of [].concat(JSON.parse(buf))) { stats.upserts++; rows.set(r.id, { ...r, updated_at: ts() }); }
         return send(res, 201);
@@ -134,7 +140,7 @@ http.createServer((req, res) => {
     const om = /^\/storage\/v1\/object\/(?:authenticated\/)?files(?:\/(.+))?$/.exec(p);
     if (om) {
       const key = om[1] && decodeURIComponent(om[1]);
-      if (!member && !(crew && key && (key.startsWith('p/') || (me.role === 'supervisor' && key.startsWith('f/') && req.method !== 'GET')) && req.method !== 'DELETE')) return send(res, 400, { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' });
+      if (!member && !(acc && key && req.method !== 'DELETE') && !(crew && key && (key.startsWith('p/') || (me.role === 'supervisor' && key.startsWith('f/') && req.method !== 'GET')) && req.method !== 'DELETE')) return send(res, 400, { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' });
       if ((req.method === 'POST' || req.method === 'PUT') && key) { stats.uploads++; objects.set(key, { body: buf, type: req.headers['content-type'] }); return send(res, 200, { Id: key, Key: 'files/' + key }); }
       if (req.method === 'GET' && key) { stats.downloads++; const o = objects.get(key); return o ? send(res, 200, o.body, o.type) : send(res, 400, { statusCode: '404', error: 'not_found', message: 'Object not found' }); }
       if (req.method === 'DELETE' && !key) { const { prefixes } = JSON.parse(buf); stats.removes += prefixes.length; prefixes.forEach(k => objects.delete(k)); return send(res, 200, prefixes.map(name => ({ name }))); }
