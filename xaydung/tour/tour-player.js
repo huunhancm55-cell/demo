@@ -89,7 +89,7 @@
 
     // ---------- Khởi động ----------
     async start(id) {
-      id = id || this.opt.start || (this.m.guided && this.m.guided[0]) || Object.keys(this.m.scenes)[0];
+      id = id || this.opt.start || this.m.start || (this.m.guided && this.m.guided[0]) || Object.keys(this.m.scenes)[0];
       this.setState(S.PRELOADING, id);
       try { await this.setStill(id, false); }
       catch (e) { this.setState(S.ERROR, 'Không tải được ảnh ' + id); this.toast('Không tải được hình ảnh — kiểm tra kết nối mạng'); return; }
@@ -288,7 +288,7 @@
     renderHotspots() {
       const sc = this.m.scenes[this.cur];
       this.hs.innerHTML = (sc.hotspots || []).map((h, i) => h.to
-        ? `<button type="button" class="hnt-h go" data-go="${esc(h.to)}" data-x="${h.x}" data-y="${h.y}"><i></i><span>${esc(h.label)}</span></button>`
+        ? (() => { const e = this.g.edge(this.cur, h.to), vid = e && e.clip; return `<button type="button" class="hnt-h go${vid ? ' vid' : ''}" data-go="${esc(h.to)}" data-x="${h.x}" data-y="${h.y}"${vid ? ' title="Có video chuyển cảnh"' : ''}><i></i><span>${vid ? '🎬 ' : ''}${esc(h.label)}</span></button>`; })()
         : `<button type="button" class="hnt-h info" data-info="${i}" data-x="${h.x}" data-y="${h.y}"><i>i</i><span>${esc(h.label)}</span></button>`).join('');
       this.layoutHotspots();
       this.hs.classList.remove('hide');

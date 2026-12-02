@@ -25,6 +25,9 @@
 .hnt-h.left { flex-direction: row-reverse; translate: calc(-100% + 44px) 0; }
 .hnt-h:hover i::before, .hnt-h:focus-visible i::before { transform: scale(1.25); }
 .hnt-h:focus-visible { outline: none; } .hnt-h:focus-visible span { outline: 2px solid var(--sun); }
+/* Điểm có video chuyển cảnh thật: viền vàng */
+.hnt-h.vid i::before { background: var(--sun); box-shadow: 0 0 0 5px rgba(242, 184, 102, .35), 0 2px 10px rgba(0, 0, 0, .35); }
+.hnt-h.vid span { border: 1px solid rgba(242, 184, 102, .7); }
 /* Hotspot ghim mép màn hình (ngoài khung ảnh khi điện thoại dọc) */
 .hnt-h.edge i::after { animation: none; border-style: dashed; }
 .hnt-h.edge span::before { content: attr(data-arrow); }
