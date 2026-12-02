@@ -166,6 +166,12 @@ function dsShare(pid) {
     items: d.items.filter(i => i.photo && n++ < 40).map(i => ({ k: DS_KIND[i.kind] || '', t: i.title || '', r: i.room || '', ph: i.photo })),
   })).filter(d => d.items.length);
 }
+// Báo cáo tuần: phương án đã gửi khách / đã chốt, đánh dấu cái được cập nhật trong tuần
+function dsWeek(pid, from, to) {
+  if (!designOn()) return [];
+  const inW = iso => !!iso && iso.slice(0, 10) >= from && iso.slice(0, 10) <= to;
+  return dsLive(pid).filter(d => d.status === 'sent' || d.status === 'chosen').map(d => ({ name: d.name, v: d.version, stage: DS_STAGE[d.stage] || '', chosen: d.status === 'chosen', note: d.note || '', cover: dsCover(d), upd: inW(d.upd) || inW(d.chosenAt) || inW(d.at) }));
+}
 // Nút trong màn Thiết kế: tạo / chép link cho khách
 async function dsLink(pid) {
   const p = proj(pid); if (!p) return;
