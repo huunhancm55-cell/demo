@@ -4,7 +4,7 @@
    - Máy nào cũng lưu đầy đủ dữ liệu cục bộ (chạy được khi mất mạng); có mạng thì đẩy thay đổi lên và kéo thay đổi về.
    - Ảnh nhật ký và tệp hồ sơ nằm trong kho lưu trữ `files` (p/<id> là ảnh, f/<id> là tệp). */
 const Sync = (() => {
-  const KINDS = ['projects', 'quotes', 'logs', 'costs', 'docs', 'tasks', 'changes', 'materials', 'attend', 'workers', 'freq'];
+  const KINDS = ['projects', 'quotes', 'logs', 'costs', 'docs', 'tasks', 'changes', 'materials', 'attend', 'workers', 'freq', 'design'];
   // Chấm công (attend) + danh sách công nhân (workers, không có tiền): giám sát đồng bộ được khi máy chủ đã chạy supabase/attend.sql
   const SOFT = ['attend', 'workers', 'freq'];
   // Kế toán (supabase/fieldops.sql): đọc tất cả, chỉ ghi chứng từ / thu chi / chấm công / công nhân / đề nghị
@@ -83,7 +83,7 @@ const Sync = (() => {
   function referencedBlobs() {
     const s = new Set();
     if (crew()) { for (const l of [...S.logs, ...S.tasks, ...(supField() ? S.freq || [] : [])].filter(crewOk)) blobPaths(l).forEach(p => s.add(p)); for (const d of S.docs.filter(supDoc)) blobPaths(d).forEach(p => s.add(p)); return s; }
-    for (const l of [...S.logs, ...S.projects, ...S.tasks, ...S.changes, ...S.materials, ...(S.freq || [])]) blobPaths(l).forEach(p => s.add(p));
+    for (const l of [...S.logs, ...S.projects, ...S.tasks, ...S.changes, ...S.materials, ...(S.freq || []), ...(S.design || [])]) blobPaths(l).forEach(p => s.add(p));
     for (const d of S.docs) blobPaths(d).forEach(p => s.add(p));
     return s;
   }
@@ -149,8 +149,8 @@ const Sync = (() => {
       if (!local || local[0] === 'settings') return false;
       const arr = S[local[0]];
       arr.splice(arr.indexOf(local[1]), 1); cur.delete(id);
-      if (['logs', 'projects', 'tasks', 'changes', 'materials', 'freq'].includes(local[0])) (local[1].photos || []).forEach(p => DB.del('photos', p));
-      if (local[0] === 'docs') (local[1].files || []).forEach(f => DB.del('files', f.id));
+      if (['logs', 'projects', 'tasks', 'changes', 'materials', 'freq', 'design'].includes(local[0])) (local[1].photos || []).forEach(p => DB.del('photos', p));
+      if (local[0] === 'docs' || local[0] === 'design') (local[1].files || []).forEach(f => DB.del('files', f.id));
       if (local[0] === 'projects' && S.ui.pid === id) S.ui.pid = '';
       return true;
     }

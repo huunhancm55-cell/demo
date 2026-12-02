@@ -98,9 +98,19 @@ Cập nhật lần cuối: 01/12/2026 (lượt 2).
 ## Lộ trình các tính năng "sắp có" (thứ tự đề xuất)
 | # | Tính năng | Làm gì | Phụ thuộc / cần chủ hệ thống |
 |---|---|---|---|
-| 1 | **Thiết kế & Trình diễn** (Design Manager) | Tab "Thiết kế" trong từng dự án: phương án A/B/C, mặt bằng, phối cảnh, hồ sơ kỹ thuật; phiên bản; đánh dấu phương án chốt; nguồn ảnh cho công trình mẫu và cổng khách | Không cần SQL mới (loại bản ghi mới, chỉ chủ thầu). Nền cho 2–5 |
+| 1 ✅ | **Thiết kế & Trình diễn** (Design Manager) | Tab "Thiết kế" trong từng dự án: phương án A/B/C, mặt bằng, phối cảnh, hồ sơ kỹ thuật; phiên bản; đánh dấu phương án chốt; nguồn ảnh cho công trình mẫu và cổng khách | Không cần SQL mới (loại bản ghi mới, chỉ chủ thầu). Nền cho 2–5 |
 | 2 | **Cổng khách hàng mới** | Link khách có PIN + hạn dùng + chọn nội dung (tiến độ / thiết kế / tour / thanh toán), thu hồi từng link | Bảo mật thật cần máy chủ: 1 Supabase Edge Function kiểm PIN, cấp link tạm (signed URL) từ kho riêng tư |
 | 3 | **Góp ý & duyệt thiết kế** | Khách ghim góp ý lên phối cảnh / mặt bằng theo phòng, xác nhận phương án (lưu thời điểm, tên) | Cần 2 |
 | 4 | **Tham quan điện ảnh** | Bộ máy đã có; gắn tour vào dự án / công trình mẫu / cổng khách; video ở kho riêng tư | Cần video D5 / Flow không logo theo gói 7 cặp ảnh |
 | 5 | **Kết nối SketchUp / D5** | Plugin Ruby SketchUp xuất cảnh (camera) + ảnh + điểm nhìn → nhập vào Thiết kế; kịch bản camera D5 | Cài plugin trên máy có SketchUp |
 | 6 | **Tạo video bằng AI** | Gọi API video AI từ máy chủ (khóa không nằm trong app), hạn mức + duyệt chi phí trước mỗi lần | Tài khoản trả phí + duyệt ngân sách |
+
+## Thiết kế & Trình diễn — đã làm (02/12/2026, cờ `enableDesignManager`, tắt mặc định)
+- `xaydung/design.js`. Thẻ dự án → **🎨 Thiết kế**: phương án A/B/C…, giai đoạn (ý tưởng / cơ sở / kỹ thuật), ảnh phối cảnh / mặt bằng / mặt đứng / mặt cắt / nội thất (tiêu đề, phòng), tệp PDF / DWG / SKP, ảnh đại diện, sắp xếp.
+- Phiên bản: "Tạo phiên bản mới" giữ bản cũ để xem lại (chỉ xem). Chốt phương án: chỉ một phương án "Đã chốt" mỗi dự án. Đánh dấu đã gửi khách / không chọn.
+- **Trình diễn** toàn màn hình: vuốt, phím ← →, nút toàn màn hình; Esc chỉ thoát trình diễn.
+- "Gửi ảnh sang Công trình mẫu": sao chép ảnh (không dùng chung, xóa bên này không mất bên kia).
+- Dữ liệu: loại bản ghi mới `design` (chỉ chủ thầu; đội thợ / giám sát không đọc được ở máy chủ; kế toán không thấy). Ảnh / tệp đồng bộ như nhật ký / hồ sơ. Không cần SQL.
+- Sửa kèm: file sao lưu nay gồm ảnh của thiết kế, đề nghị giám sát (trước đây thiếu) và ảnh công trình mẫu.
+- Kiểm thử `design.test.js` 17/17 + hồi quy đạt.
+- Tiếp theo: **Cổng khách hàng mới** (PIN + hạn dùng + chọn nội dung, gồm phương án thiết kế) — cần 1 Supabase Edge Function.
