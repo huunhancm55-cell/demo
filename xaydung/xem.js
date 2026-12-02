@@ -15,6 +15,7 @@
   const img = id => `${base}${encodeURIComponent(id)}.jpg`;
   const ST = { done: ['Đã xong', 'green'], doing: ['Đang làm', 'orange'], late: ['Đang trễ', 'red'], todo: ['Sắp tới', ''] };
   const ACC = { pass: ['Đã nghiệm thu', 'green'], fail: ['Nghiệm thu chưa đạt – đang sửa', 'red'], wait: ['Chờ nghiệm thu', 'orange'] };
+  const STEPS = [['Nhận bản vẽ & khảo sát', 'Xem bản vẽ, khảo sát hiện trạng công trình'], ['Lập dự toán & báo giá', 'Báo giá chi tiết 3 gói: Trọn gói / Thô + nhân công hoàn thiện / Nhân công'], ['Ký hợp đồng', 'Giá chốt theo dự toán, thanh toán theo từng mốc tiến độ'], ['Chuẩn bị khởi công', 'Định vị ranh mốc, ghi nhận hiện trạng nhà lân cận'], ['Thi công phần thô', 'Nghiệm thu thép, cốp pha trước mỗi lần đổ bê tông'], ['Hoàn thiện', 'Chống thấm, ốp lát, sơn, lắp thiết bị; phát sinh đều ký xác nhận trước'], ['Bàn giao & bảo hành', 'Nghiệm thu bàn giao, bảo hành 12 tháng']];
   const badge = ([t, c]) => `<span class="badge ${c}">${t}</span>`;
   const thumbs = (ids, cls = 'xv-ths') => (ids && ids.length ? `<div class="${cls}">${ids.map(id => `<img loading="lazy" src="${img(id)}" alt="Ảnh công trình" data-full>`).join('')}</div>` : '');
 
@@ -32,6 +33,7 @@
       ${p.cover ? `<img class="xv-cover" src="${img(p.cover)}" alt="Phối cảnh công trình" data-full>` : ''}
       <h1>${esc(p.name)}</h1><p class="small muted">${esc(p.address)}${p.start && plan ? ` · Khởi công ${fdate(p.start)}` : ''}</p>
       ${dsHTML}
+      ${d.steps ? `<h2>Quy trình thi công</h2><ol class="xv-steps">${STEPS.map(([t, n], i) => { const k = i + 1, cls = k < d.steps.cur || d.steps.done ? 'ok' : k === d.steps.cur ? 'now' : ''; return `<li class="${cls}"><b>${k}. ${esc(t)}</b>${k === d.steps.cur && !d.steps.done ? ' <span class="badge orange">Đang ở bước này</span>' : ''}<span class="small muted">${esc(n)}${k === 7 && d.steps.warrantyTo ? ` · <b>bảo hành tới ${fdate(d.steps.warrantyTo)}</b>` : ''}</span></li>`; }).join('')}</ol>` : ''}
       ${plan ? `<div class="card mt"><div class="row between wrap" style="gap:8px"><div><div class="small muted">Đã hoàn thành</div><div class="xv-pct">${s.pct}%</div></div>
         ${s.late ? badge([`Trễ ${s.lateDays} ngày`, 'red']) : badge(['Đúng tiến độ', 'green'])}</div>
         <div class="bar xv-bar"><i class="ok" style="width:${s.pct}%"></i></div>

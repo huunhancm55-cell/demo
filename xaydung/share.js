@@ -80,6 +80,24 @@ function shareLink(p) {
   const conf = (window.QLXD_CONFIG || {}).supabaseUrl || '', url = Sync.publicUrl('').replace(/\/storage\/v1\/object\/public\/share\/$/, '');
   return `${base}#${p.share.token}${url && url.replace(/\/+$/, '') !== conf.replace(/\/+$/, '') ? '&s=' + encodeURIComponent(url) : ''}`;
 }
+// Công trình đang ở bước nào trong quy trình thi công 7 bước (hiện cho chủ nhà); null = chưa vào giai đoạn thi công
+const STEP_DESIGN = /thiết kế|mặt bằng|phối cảnh|hồ sơ/i;
+function buildSteps(pid) {
+  const p = proj(pid), cons = tasksOf(pid).filter(t => !STEP_DESIGN.test(t.group || ''));
+  const consQ = S.quotes.filter(q => q.projectId === pid && q.form !== 'design');
+  if (!cons.length) {
+    if (consQ.some(q => q.ct && q.ct.form === q.form) || (p.pay && (p.pay.stages || []).length)) return { cur: 3 };
+    return consQ.length ? { cur: 2 } : null;
+  }
+  const next = cons.find(t => !t.done);
+  if (!next) {
+    const end = cons.reduce((m, t) => (t.doneDate > m ? t.doneDate : m), ''), d = new Date((end || today()) + 'T00:00:00');
+    d.setMonth(d.getMonth() + (+p.warranty || 12));
+    return { cur: 7, done: true, warrantyTo: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` };
+  }
+  const g = next.group || '';
+  return { cur: /chuẩn bị/i.test(g) ? 4 : /bàn giao/i.test(g) ? 7 : /hoàn thiện|sơn|ốp|lát|chống thấm|cửa|thiết bị|trần/i.test(g) ? 6 : 5 };
+}
 // Bản chụp chỉ gồm tiến độ, nghiệm thu, nhật ký, ảnh — không có số tiền
 function shareSnapshot(pid) {
   const p = proj(pid), list = tasksOf(pid), st = planStats(list), td = today(), s = S.settings;
@@ -103,6 +121,7 @@ function shareSnapshot(pid) {
     changes: (S.changes || []).filter(c => c.projectId === pid && c.status !== 'draft').map(c => ({ no: c.no, title: c.title || '', status: (CH_STATUS[c.status] || CH_STATUS.draft)[0], days: +c.days || 0, date: c.date })),
     photos: [...new Set([...photos, ...designs.flatMap(d => d.items.map(i => i.ph))])],
     ...(designs.length ? { designs } : {}),
+    ...((st2 => (st2 ? { steps: st2 } : {}))(buildSteps(pid))),
     // Link danh sách công trình mẫu (chỉ khi bật tính năng thử nghiệm và đã tạo link)
     ...(typeof portfolioOn === 'function' && portfolioOn() && S.settings.portfolio && S.settings.portfolio.on ? { mau: S.settings.portfolio.token } : {}),
   };
