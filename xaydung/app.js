@@ -608,7 +608,9 @@ const VIEWS = {
       <div class="btns"><button class="btn" data-act="backup">⬇ Xuất sao lưu</button><button class="btn" data-act="restore">⬆ Nhập sao lưu</button>
       ${window.Sync?.signedIn() ? '' : '<button class="btn" data-act="sample">Thêm dữ liệu mẫu</button>'}<button class="btn danger" data-act="wipe">${window.Sync?.signedIn() ? 'Xóa dữ liệu trên máy này' : 'Xóa toàn bộ'}</button></div>
       <input type="file" id="restoreFile" accept=".json,application/json" hidden></div>
+    ${typeof portfolioCardHTML === 'function' ? portfolioCardHTML() : ''}
     ${simpleToggleHTML()}
+    ${typeof hnaxCardHTML === 'function' ? hnaxCardHTML() : ''}
     <div class="card"><div class="bold mb">Cài đặt ứng dụng</div>
       <p class="small pre"><b>iPhone / iPad:</b> mở trang này bằng Safari → nút Chia sẻ → "Thêm vào Màn hình chính".
 <b>Windows:</b> mở bằng Edge hoặc Chrome → biểu tượng cài đặt trên thanh địa chỉ → "Cài đặt ứng dụng".

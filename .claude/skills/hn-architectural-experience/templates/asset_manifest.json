@@ -1,0 +1,8 @@
+{
+  "projectId": "", "variantId": "PA01", "revisionId": "PA01-R01", "generatedAt": "",
+  "storagePrefix": "p/<projectId>/<variantId>/<revisionId>/",
+  "assets": [
+    { "id": "kf-EXT_01", "kind": "keyframe", "scene": "EXT_01", "source": "d5 | sketchup | ai-enhanced | illustrative", "original": "keyframes/EXT_01.png", "display": "keyframes/EXT_01.webp", "thumb": "thumbnails/EXT_01.webp", "w": 2560, "h": 1440, "approved": false, "approvedBy": "", "sha256": "" },
+    { "id": "tr-T01", "kind": "transition", "transition": "T01", "direction": "forward", "source": "3d-camera | ai-video", "files": { "mp4_1080": "transitions/T01-1080.mp4", "mp4_720": "transitions/T01-720.mp4", "webm": "transitions/T01.webm" }, "dur": 5, "qc": { "ssimFirst": null, "ssimLast": null, "black": 0, "jumps": 0, "visualReview": "pending | pass | fail" } }
+  ]
+}
