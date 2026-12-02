@@ -114,3 +114,4 @@ Cập nhật lần cuối: 01/12/2026 (lượt 2).
 - Sửa kèm: file sao lưu nay gồm ảnh của thiết kế, đề nghị giám sát (trước đây thiếu) và ảnh công trình mẫu.
 - Kiểm thử `design.test.js` 17/17 + hồi quy đạt.
 - Tiếp theo: **Cổng khách hàng mới** (PIN + hạn dùng + chọn nội dung, gồm phương án thiết kế) — cần 1 Supabase Edge Function.
+- **Gửi khách xem phương án** (02/12): phương án "Đã gửi khách" / "Đã chốt" hiện trong **link chủ nhà** (ảnh, loại, phòng, ghi chú; không giá, không tệp bản vẽ, không phương án đang làm). Nút **🔗 Link cho khách** trong màn Thiết kế tạo / cập nhật link và sao chép sẵn. Công trình chưa thi công: trang khách ẩn phần tiến độ. Bảo mật như link chủ nhà hiện tại (mã khó đoán, không PIN) — PIN + hạn dùng ở Cổng khách hàng mới. `design-share.test.js` 9/9.

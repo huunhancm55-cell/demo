@@ -86,6 +86,8 @@ function shareSnapshot(pid) {
   const photos = [...new Set(dated.sort((a, b) => b[0].localeCompare(a[0])).map(x => x[1]))].slice(0, 80);
   const keep = new Set(photos), ph = a => (a || []).filter(id => keep.has(id));
   const wk = weekReport(pid, weekStartOf(td));
+  // Phương án thiết kế đã gửi khách / đã chốt (chỉ ảnh, tên phòng, ghi chú — không giá, không tệp bản vẽ)
+  const designs = typeof dsShare === 'function' ? dsShare(pid) : [];
   return {
     v: 1, company: { name: s.company || '', phone: s.phone || '' },
     project: { name: p.name, address: p.address || '', client: p.client || '', start: p.start || (list[0] && list[0].start) || '', cover: ph((p.photos || []).slice(0, 1))[0] || '' },
@@ -96,7 +98,8 @@ function shareSnapshot(pid) {
     // Vật liệu đã chốt / chờ chốt (không có giá, nhà cung cấp)
     materials: (S.materials || []).filter(m => m.projectId === pid && (m.status === 'chosen' || m.status === 'waiting')).map(m => ({ area: m.area || '', name: m.name, brand: m.brand || '', spec: m.spec || '', st: m.status, date: m.chosenDate || '', ph: ph((m.photos || []).slice(0, 1)) })),
     changes: (S.changes || []).filter(c => c.projectId === pid && c.status !== 'draft').map(c => ({ no: c.no, title: c.title || '', status: (CH_STATUS[c.status] || CH_STATUS.draft)[0], days: +c.days || 0, date: c.date })),
-    photos,
+    photos: [...new Set([...photos, ...designs.flatMap(d => d.items.map(i => i.ph))])],
+    ...(designs.length ? { designs } : {}),
     // Link danh sách công trình mẫu (chỉ khi bật tính năng thử nghiệm và đã tạo link)
     ...(typeof portfolioOn === 'function' && portfolioOn() && S.settings.portfolio && S.settings.portfolio.on ? { mau: S.settings.portfolio.token } : {}),
   };

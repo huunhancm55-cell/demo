@@ -37,7 +37,8 @@ function dsOpen(pid) {
         <div class="ds-ph">${c ? `<img data-ph="${c}" alt="">` : '<span>Chưa có ảnh</span>'}${d.status === 'chosen' ? '<b class="ds-tag">✓ Đã chốt</b>' : ''}</div>
         <div class="ds-meta"><b>${esc(d.name)}</b> <span class="small muted">v${d.version}</span><br><span class="small muted">${DS_STAGE[d.stage] || ''} · ${np} ảnh${nf ? ` · ${nf} tệp` : ''}</span> ${badge(DS_ST[d.status] || DS_ST.draft)}</div></button>`; }).join('') || '<p class="muted">Chưa có phương án nào.</p>'}</div>`;
     hydratePhotos($d('#dsBody'));
-    $d('#dsFoot').innerHTML = `<button class="btn" type="button" id="dsShowAll"${ds.some(d => d.items.some(i => i.photo)) ? '' : ' disabled'}>▶ Trình diễn</button><button class="btn primary" type="button" id="dsNew">+ Phương án</button>`;
+    const nSent = ds.filter(d => d.status === 'sent' || d.status === 'chosen').length;
+    $d('#dsFoot').innerHTML = `<button class="btn" type="button" data-act="dsLink" data-id="${pid}" title="Phương án Đã gửi khách / Đã chốt hiện trong link chủ nhà">🔗 Link cho khách${nSent ? ` (${nSent})` : ''}</button><button class="btn" type="button" id="dsShowAll"${ds.some(d => d.items.some(i => i.photo)) ? '' : ' disabled'}>▶ Trình diễn</button><button class="btn primary" type="button" id="dsNew">+ Phương án</button>`;
     $d('#dsNew').onclick = () => {
       const used = new Set(dsOf(pid).map(d => d.name)), name = ['A', 'B', 'C', 'D', 'E', 'F'].map(x => 'Phương án ' + x).find(x => !used.has(x)) || 'Phương án mới';
       const d = { id: uid(), projectId: pid, name, stage: 'concept', status: 'draft', version: 1, items: [], note: '', at: new Date().toISOString() };
@@ -156,4 +157,25 @@ function dsShow(pid, ids) {
   $('#dsPrev', box).onclick = () => go(cur() - 1); $('#dsNext', box).onclick = () => go(cur() + 1); $('#dsX', box).onclick = close;
   $('#dsFs', box).onclick = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else if (box.requestFullscreen) box.requestFullscreen().catch(() => toast('Thiết bị không hỗ trợ toàn màn hình')); };
 }
-if (typeof ACT !== 'undefined') Object.assign(ACT, { dsOpen: d => dsOpen(d.id) });
+// Dữ liệu đưa lên link chủ nhà: phương án đã gửi khách / đã chốt (bản mới nhất), tối đa 40 ảnh
+function dsShare(pid) {
+  if (!designOn()) return [];
+  let n = 0;
+  return dsLive(pid).filter(d => d.status === 'sent' || d.status === 'chosen').map(d => ({
+    name: d.name, v: d.version, stage: DS_STAGE[d.stage] || '', chosen: d.status === 'chosen', note: d.note || '',
+    items: d.items.filter(i => i.photo && n++ < 40).map(i => ({ k: DS_KIND[i.kind] || '', t: i.title || '', r: i.room || '', ph: i.photo })),
+  })).filter(d => d.items.length);
+}
+// Nút trong màn Thiết kế: tạo / chép link cho khách
+async function dsLink(pid) {
+  const p = proj(pid); if (!p) return;
+  if (!dsShare(pid).length) return toast('Chưa có phương án nào "Đã gửi khách" hoặc "Đã chốt" — đánh dấu ở Thêm ▾ trước');
+  try {
+    if (!(p.share && p.share.on)) { toast('Đang tạo link…'); await Share.enable(pid); }
+    else { toast('Đang cập nhật link…'); await Share.publish(pid, true); }
+  } catch (e) { return toast(e.message || 'Không tạo được link — kiểm tra đăng nhập đồng bộ, mạng'); }
+  const link = shareLink(p);
+  try { await navigator.clipboard.writeText(link); toast('Đã sao chép link — dán vào Zalo gửi khách'); } catch (e) { prompt('Sao chép link gửi khách:', link); }
+  render();
+}
+if (typeof ACT !== 'undefined') Object.assign(ACT, { dsOpen: d => dsOpen(d.id), dsLink: d => dsLink(d.id) });
