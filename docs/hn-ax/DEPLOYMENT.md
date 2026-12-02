@@ -1,8 +1,15 @@
 # DEPLOYMENT — Điều kiện và quy trình đưa lên production
 
-**Chưa triển khai gì lên production.** Mọi thay đổi HN-AX đang nằm trên nhánh `feature/hn-architectural-experience`.
+## Đợt 1 — 02/12/2026: Công trình mẫu + cờ tính năng + bộ máy trình diễn (chủ hệ thống phê duyệt thử nghiệm thực tế)
+- PR từ `claude/construction-project-management-app-szd8xz` (lấy chọn lọc từ `feature/hn-architectural-experience`): mã + tài liệu + Skill; **không** kèm video / ảnh minh họa và trang demo.
+- Mọi tính năng mới tắt mặc định (cờ `enablePortfolio`…). Merge xong app chạy như cũ cho tới khi chủ thầu bật trong Cài đặt → Tính năng thử nghiệm.
+- Không có SQL / migration. Ghi dữ liệu: chỉ khi chủ thầu bấm "Tạo link" công trình mẫu (kho `share` hiện có, bản chụp đã lọc).
+- Sao lưu trước triển khai: chủ hệ thống đã xuất `sao-luu-xay-dung-2026-12-01.json`. Rollback cấp 1: tắt cờ / tắt khẩn cấp; cấp 2: Revert PR.
+- Tour biệt thự vườn (ảnh render thật + 1 đoạn video Veo) **không** nằm trong repo công khai; khách xem qua link trang trình diễn riêng (chia sẻ từ claude.ai) điền vào ô "Link tham quan 3D" của công trình mẫu. Lưu trữ tour trên Supabase là việc của GĐ 02–03.
 
-## Điều kiện bắt buộc (tất cả phải ✅ và anh phê duyệt)
+## Điều kiện cho các đợt sau
+
+
 
 | Điều kiện | Trạng thái |
 |---|---|

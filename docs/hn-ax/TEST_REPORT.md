@@ -66,3 +66,7 @@ Môi trường: development. Máy chủ tĩnh cục bộ + Supabase giả lập 
 | t34 Công trình mẫu | ✅ 23/23: cờ mặc định tắt; tắt khẩn cấp; thêm mẫu, ảnh, ảnh bìa, thứ tự; tạo link; **quét dữ liệu link không có tên chủ nhà / địa chỉ / ngân sách / mã dự án**; khách xem trên iPhone: lọc, chi tiết, link thẳng; nút từ link tiến độ; thu hồi |
 
 Trình xem artifact (giả lập viewer của claude.ai): trang tham quan tải và phát video T01 bình thường, không lỗi console.
+
+## 6. Trước triển khai đợt 1 (02/12/2026) — đúng bản PR (main + phần HN-AX chọn lọc)
+- Hồi quy 31 bộ (t…t31 trừ t22) + t34 công trình mẫu: ✅ tất cả đạt, máy chủ giả lập sạch từng bộ.
+- t10 lúc đầu lỗi "kế hoạch mới: 0%, đúng tiến độ" — **cả trên bản production** — do kịch bản đặt cứng ngày khởi công 01/12/2026, sang 02/12 mốc đầu thành trễ. Sửa kịch bản dùng ngày hôm nay → đạt 17/17. Không phải lỗi app.
