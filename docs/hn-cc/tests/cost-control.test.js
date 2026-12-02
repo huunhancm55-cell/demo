@@ -88,7 +88,7 @@ const TR = 1e6;
   ok(d5.G === 30 * TR && d5.AP === 0 && d5.cashOut === 30 * TR, `TEST 05: tổng chi phí chỉ 30tr sau cả 4 bước (không 60 / 90tr); đã trả 30tr`);
   ok(await W.evaluate(id => S.costs.filter(c => c.type === 'chi' && /Pomina/.test(c.desc)).length === 1 && (S.costs.find(c => c.id === id).hist || []).length >= 2, o30), '1 phiếu duy nhất đi qua các bước, có lịch sử chỉnh sửa');
   // TEST 06: khoán tổ đội 100tr, nghiệm thu 40tr, tạm ứng 10tr
-  await W.click('[data-act=finTab][data-id=team]'); await W.click('.btns >> text=+ Giao khoán tổ đội');
+  await W.click('[data-act=finTab][data-id=team]'); await W.click('[data-act=attSeg][data-id=sub]'); await W.click('.btns >> text=+ Giao khoán tổ đội');
   await W.fill('#fsTeam', 'Tổ xây anh Tư'); await W.fill('#fsW', 'Xây tô tầng trệt – lầu 1'); await W.fill('#fsV', String(100 * TR)); await W.click('footer >> text=Lưu'); await W.waitForSelector('#overlay', { state: 'hidden' });
   const sid = await W.evaluate(() => S.costs.find(c => c.type === 'sub').id);
   await W.click(`[data-act=finPay][data-id="|s:${sid}"]`); await W.fill('#fpA', String(10 * TR)); await W.click('footer >> text=Lưu'); await W.waitForSelector('#overlay', { state: 'hidden' });

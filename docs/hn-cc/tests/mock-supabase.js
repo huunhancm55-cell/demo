@@ -53,6 +53,10 @@ http.createServer((req, res) => {
     }
     const email = userOf(req), me = email && memberRows.get(email.toLowerCase()), member = me && me.role === 'owner', crew = me && (me.role === 'crew' || me.role === 'supervisor');
     const crewSees = r => crew && ((['tasks', 'logs'].includes(r.kind) && ((r.data && me.projects.includes(r.data.projectId)) || (r.deleted && !r.data))) || (me.role === 'supervisor' && r.kind === 'docs' && !r.deleted && r.data && r.data.type === 'Biên bản nghiệm thu' && me.projects.includes(r.data.projectId)));
+    // supabase/attend.sql (giám sát chấm công) — bật bằng biến môi trường ATTEND=1
+    const sup = me && me.role === 'supervisor' && process.env.ATTEND === '1';
+    const attSees = r => sup && r.data && ((r.kind === 'attend' && me.projects.includes(r.data.projectId)) || (r.kind === 'workers' && (r.data.projects || []).some(x => me.projects.includes(x))));
+    const attWrite = (r, old) => sup && !r.deleted && r.data && (r.kind === 'attend' ? me.projects.includes(r.data.projectId) && !('ok' in r.data) && (!old || (old.data && me.projects.includes(old.data.projectId) && !('ok' in old.data))) : r.kind === 'workers' ? !old && (r.data.projects || []).some(x => me.projects.includes(x)) : false);
     const sel = list => {
       const gt = u.searchParams.get('updated_at');
       if (gt && gt.startsWith('gt.')) { const t = Date.parse(gt.slice(3)); list = list.filter(r => Date.parse(r.updated_at.replace(/(\.\d{3})\d+/, '$1')) > t); }
@@ -101,17 +105,18 @@ http.createServer((req, res) => {
       if (req.method === 'PATCH') { const r = memberRows.get(val); if (r) Object.assign(r, JSON.parse(buf)); return send(res, 204); }
       if (req.method === 'DELETE') { memberRows.delete(val); return send(res, 204); }
     }
+    if (p === '/rest/v1/rpc/hn_attend_on') return process.env.ATTEND === '1' ? send(res, 200, true) : send(res, 404, { code: 'PGRST202', message: 'Could not find the function public.hn_attend_on' });
     if (p === '/rest/v1/records') {
       if (!email) return send(res, 401, { message: 'JWT required' });
       if (req.method === 'GET') {
         stats.selects++;
         if (!member && !crew) return send(res, 200, []);
-        return send(res, 200, sel([...rows.values()].filter(r => member || crewSees(r))));
+        return send(res, 200, sel([...rows.values()].filter(r => member || crewSees(r) || attSees(r))));
       }
       if (req.method === 'POST') {
         const deny = () => send(res, 403, { code: '42501', message: 'new row violates row-level security policy for table "records"', details: null, hint: null });
         if (!member && !crew) return deny();
-        if (crew) for (const r of [].concat(JSON.parse(buf))) { const old = rows.get(r.id); if (!crewSees(r) || (old && !(old.data && crewSees(old)))) { stats.denied = (stats.denied || 0) + 1; return deny(); } }
+        if (crew) for (const r of [].concat(JSON.parse(buf))) { const old = rows.get(r.id); if (['attend', 'workers'].includes(r.kind)) { if (!attWrite(r, old)) { stats.denied = (stats.denied || 0) + 1; return deny(); } continue; } if (!crewSees(r) || (old && !(old.data && crewSees(old)))) { stats.denied = (stats.denied || 0) + 1; return deny(); } }
         if (!/merge-duplicates/.test(req.headers.prefer || '')) return send(res, 409, { message: 'duplicate key' });
         for (const r of [].concat(JSON.parse(buf))) { stats.upserts++; rows.set(r.id, { ...r, updated_at: ts() }); }
         return send(res, 201);

@@ -71,7 +71,7 @@ const DB = {
 };
 
 const blank = () => ({
-  projects: [], quotes: [], logs: [], costs: [], docs: [], tasks: [], changes: [], materials: [],
+  projects: [], quotes: [], logs: [], costs: [], docs: [], tasks: [], changes: [], materials: [], attend: [], workers: [],
   settings: { company: 'Công ty TNHH MTV Xây dựng Thương mại Hữu Nhân', phone: '0914 580 385', address: '364 Quang Trung, khóm 20, P. Tân Thành, Cà Mau', tax: '2001297621' },
   ui: { tab: 'projects', pid: '', ctype: '', dtype: '' },
 });
@@ -456,6 +456,7 @@ function crewProjects() {
     return `<div class="card pcard">${cover ? `<img class="cover" data-ph="${cover}" data-act="viewPhoto" alt="Phối cảnh ${esc(p.name)}">` : ''}
       <div class="row between tap" data-act="openProgress" data-id="${p.id}"><div class="grow"><div class="bold clip">${esc(p.name)}</div><div class="small muted clip">${esc(p.address || '')}</div></div>${badge(P_STATUS[p.status] || P_STATUS.prep)}</div>
       ${window.progressSummaryHTML ? progressSummaryHTML(p) : ''}
+      ${typeof attendBtnHTML === 'function' ? attendBtnHTML(p) : ''}
       <div class="row wrap mt" style="column-gap:16px"><button class="linkbtn" data-act="openProgress" data-id="${p.id}">${tasksOf(p.id).length ? 'Cập nhật tiến độ' : 'Chưa có kế hoạch tiến độ'}</button><button class="linkbtn" data-act="go" data-id="${p.id}" data-tab="logs">Nhật ký (${nl})</button></div></div>`;
   }).join('')}</div>`;
 }
@@ -751,7 +752,7 @@ function formProject(id) {
       S.tasks.filter(t => t.projectId === id).forEach(t => (t.photos || []).forEach(ph => DB.del('photos', ph)));
       S.changes.filter(c => c.projectId === id).forEach(c => (c.photos || []).forEach(ph => DB.del('photos', ph)));
       S.materials.filter(c => c.projectId === id).forEach(c => (c.photos || []).forEach(ph => DB.del('photos', ph)));
-      for (const k of ['quotes', 'logs', 'costs', 'docs', 'tasks', 'changes', 'materials']) S[k] = S[k].filter(x => x.projectId !== id);
+      for (const k of ['quotes', 'logs', 'costs', 'docs', 'tasks', 'changes', 'materials', 'attend']) S[k] = (S[k] || []).filter(x => x.projectId !== id);
       S.projects = S.projects.filter(x => x.id !== id);
       if (S.ui.pid === id) S.ui.pid = '';
     }),
@@ -1068,7 +1069,7 @@ async function backup() {
 }
 // Gói dự án: chỉ THÊM các mục chưa có (theo mã), không xóa hay ghi đè dữ liệu hiện có
 async function importPackage(d) {
-  const kinds = ['projects', 'quotes', 'logs', 'costs', 'docs', 'tasks', 'changes', 'materials'];
+  const kinds = ['projects', 'quotes', 'logs', 'costs', 'docs', 'tasks', 'changes', 'materials', 'attend', 'workers'];
   const add = {};
   for (const k of kinds) add[k] = (Array.isArray(d[k]) ? d[k] : []).filter(r => r && typeof r.id === 'string' && !S[k].some(x => x.id === r.id));
   const total = kinds.reduce((t, k) => t + add[k].length, 0);
