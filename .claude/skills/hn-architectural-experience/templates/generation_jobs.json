@@ -1,0 +1,8 @@
+{
+  "budget": { "approvedBy": "", "approvedAt": "", "maxCredits": 0, "provider": "" },
+  "jobs": [
+    { "id": "job-0001", "projectId": "", "revisionId": "", "transition": "T01", "provider": "higgsfield | runway | local-3d", "model": "", "kind": "start-end-video",
+      "input": { "startImage": "", "endImage": "", "prompt": "", "seconds": 5, "resolution": "1920x1080" },
+      "status": "planned | submitted | running | done | failed | rejected-qc", "estimateCredits": null, "creditsUsed": null, "result": "", "error": "", "attempt": 1, "createdAt": "", "updatedAt": "" }
+  ]
+}

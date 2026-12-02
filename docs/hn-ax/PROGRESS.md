@@ -1,0 +1,86 @@
+# PROGRESS — HN Architectural Experience
+
+> **Phiên sau bắt đầu ở đây.** Đọc file này → `.claude/skills/hn-architectural-experience/SKILL.md` → `references/requirements.md`. Làm việc trên nhánh `feature/hn-architectural-experience`.
+
+Cập nhật lần cuối: 01/12/2026 (lượt 2).
+
+## Trạng thái giai đoạn
+
+| GĐ | Nội dung | Trạng thái |
+|---|---|---|
+| 00 | Audit, sao lưu, khóa bản ổn định, môi trường thử, rollback | **Xong.** Chủ hệ thống đã xuất sao lưu dữ liệu app (`sao-luu-xay-dung-2026-12-01.json`, 6,5 MB, lưu trên máy anh, ổ D). Còn chờ: tạo Supabase staging (khi tới GĐ 03), (tùy chọn) tag GitHub |
+| 01 | Cinematic Proof of Concept | **Xong bản kỹ thuật với dữ liệu minh họa** — chờ chủ hệ thống xem trên điện thoại thật và duyệt chất lượng hiệu ứng |
+| 02 | Design Manager trong thẻ dự án | Chưa làm (chờ duyệt 01) |
+| 03 | Bảo mật & xuất bản link | Chưa làm (cần Supabase staging) |
+| 04 | Client Portal (nâng cấp xem.html) | Chưa làm |
+| 05 | Góp ý & duyệt | Chưa làm |
+| 06 | Higgsfield | Chưa làm — **không gọi khi chưa duyệt chi phí** |
+| 07 | SketchUp / D5 | Chưa làm (cần file .skp, D5 của dự án) |
+| 08 | Design & Construction | Chưa làm |
+
+## Đã làm (01/12/2026)
+- Khóa bản ổn định: nhánh `backup/stable-2026-12-01` = `44ea19c` (main). Tag không đẩy được từ phiên → hướng dẫn tạo trên GitHub (BACKUP.md).
+- Nhánh `feature/hn-architectural-experience`.
+- Audit (AUDIT.md), kế hoạch sao lưu (BACKUP.md), môi trường (DEVELOPMENT.md), migration (MIGRATION.md), triển khai (DEPLOYMENT.md), rollback (ROLLBACK.md).
+- Kiểm thử khứ hồi sao lưu → khôi phục trên bản stable và bản feature: khớp 100%.
+- Claude Skill `hn-architectural-experience` (requirements hợp nhất, 8 tài liệu tham chiếu, 6 template, script dựng / sinh manifest / QC, 2 bài kiểm thử).
+- **Cinematic Tour Engine** `xaydung/tour/`:
+  - tour-graph: BFS, cạnh 2 chiều;
+  - tour-player: state machine 7 trạng thái, bộ đệm video, giữ khung cuối, fallback, bỏ qua, khóa điều hướng, giảm chuyển động;
+  - hotspot chuẩn hóa, ghim mép khi điện thoại dọc;
+  - tham quan tự động, menu tầng / phòng, ngày / đêm, xem toàn khung.
+- Tài nguyên minh họa: nhà phố 5 × 16 m dựng three.js. 8 scene (2 ngoại thất + 1 đêm, khách, bếp, thang, sảnh lầu, ngủ), 8 transition × 2 chiều, MP4 + WebM. QC 16/16 đạt sau khi sửa lỗi camera xuyên trần.
+- Kiểm thử trình phát t32: 29/29 đạt (không khung đen, nhiều chặng, chiều ngược, fallback, xoay màn hình…). Có video quay màn hình máy tính + điện thoại.
+- Trang xem trước riêng tư (staging, không kết nối database): https://claude.ai/artifact/6NRkVjF7rBTrLd6EX29sWh
+
+## Phản hồi chủ hệ thống (01/12, lượt 2)
+- "Chưa thấy hiệu ứng chuyển cảnh, cơ bản nội dung đã ổn" → nguyên nhân: iPhone (Safari) không tải trước video, trình phát chờ `canplay` 12 s rồi rơi về ảnh mờ dần. Đã sửa (tải trọn đoạn vào bộ nhớ, phát ngay, nút "Chạm để xem" khi bị chặn tự phát), thêm kiểm thử giả lập iPhone `quality-check/ios-playback.test.js`. Chờ anh xem lại.
+- Đã sao lưu.
+- 3 công trình trong app không do công ty thiết kế → **anh sẽ tạo 1 công trình mẫu đã thiết kế** để dựng tour thật (thay cho Nhà anh Bắc – Chị Tuyền).
+- Yêu cầu mới: **danh sách công trình mẫu** công ty đã thiết kế để khách tham khảo.
+
+## Công trình mẫu (làm 01/12, lượt 2) — cờ `enablePortfolio`, mặc định TẮT
+- App: Cài đặt → Tính năng thử nghiệm → bật "Công trình mẫu" → thẻ **🏠 Công trình mẫu → Quản lý**:
+  - chọn dự án có sẵn hoặc tạo công trình mới (xếp vào Lưu trữ);
+  - nhập tên hiển thị, phong cách, quy mô, đất, diện tích sàn, khu vực, năm, mô tả, link tham quan 3D;
+  - chọn ảnh (ảnh phối cảnh lưu 2048 px, chất lượng cao hơn ảnh nhật ký), ★ đặt ảnh bìa, sắp thứ tự ↑↓;
+  - Tạo / Cập nhật / Thu hồi link.
+- Trang khách `xaydung/mau.html` (+`mau.js`): danh sách, lọc phong cách, chi tiết ảnh lớn vuốt ngang, thông số, nút Tham quan 3D, hotline; link thẳng tới 1 công trình (`&i=`). `noindex`.
+- Link tiến độ của chủ nhà (`xem.html`) có nút "Xem các công trình mẫu" khi cờ bật và đã tạo link.
+- Dữ liệu link là bản chụp ĐÃ LỌC trong kho `share` (cùng cơ chế link tiến độ hiện có): **không** tên / SĐT chủ nhà, địa chỉ, ngân sách, chi phí, mã dự án (kiểm thử t34 quét tự động). Thu hồi → xóa tệp, lần tạo sau dùng mã mới.
+- Không cần SQL / migration. Điểm tích hợp: `app.js` (2 dòng chèn thẻ), `index.html` (2 script), `share.js` (1 trường `mau` khi cờ bật), `xem.js` / `xem.html` (1 thẻ), `sw.js`.
+- Kiểm thử t34: 23/23. Xem trước giao diện khách (ảnh minh họa): https://claude.ai/artifact/RyH9Y6RJQmVaApB5rxWYGN
+- Chủ hệ thống sẽ tạo 1 công trình mẫu đã thiết kế → dùng để dựng tour thật.
+
+## Công trình mẫu thật (01/12, lượt 3)
+- Chủ hệ thống gửi: hồ sơ kiến trúc PDF 33 tờ (nhà 1 tầng 22 × 14 m, biệt thự vườn, mái ngói, sảnh vòm, hiên sau ba vòm) + thư mục Google Drive: 17 ảnh render **ngoại thất** + 1 video Reels 9:16. File SketchUp 260 MB chưa gửi được.
+- **Không lưu hồ sơ / ảnh thật vào repo công khai.** Kịch bản camera D5 (12 điểm nhìn, 12 đoạn chuyển cảnh, tọa độ theo hệ trục bản vẽ) giao trực tiếp cho chủ hệ thống, không commit.
+- Chặn: ảnh Drive ở chế độ riêng tư + mạng phiên làm việc không tới drive.google.com → chờ anh đính kèm ảnh vào hội thoại.
+- Thiếu: ảnh nội thất, clip camera D5, ảnh đêm.
+
+## Thử AI video (Google Flow, gói Gemini Plus của chủ hệ thống, 02/12)
+- Lần 1 (Veo 3.1 Lite, nhầm chế độ "Thành phần"): video không bám ảnh, AI vẽ căn nhà khác (SSIM khung đầu 0,14 / cuối 0,03) → loại.
+- Lần 2 (Veo 3.1 Fast, chế độ "Khung hình", đoạn đường lộ → cổng, 8 s, 1080p): khung đầu khớp 0,984 ✅; chuyển động máy quay mượt, đúng hướng; khung cuối 0,84 ❌ (lệch vị trí so với ảnh cận cổng); **giây 4,6–5,2 hòa trộn hai cảnh (giàn hoa, nhà, cây hiện chồng mờ)** do hai ảnh render vốn không khớp nhau ❌; logo "Veo" hiện ở góc phải dưới ❌. Kết luận: chưa đạt nghiệm thu kiến trúc.
+- Theo ý chủ hệ thống: cắt lấy 4,4 s đầu (trước chỗ biến hình), làm chậm dần 1 s cuối → đoạn 5,4 s; khung cuối làm điểm nhìn trung gian mới "Trước cổng" (16:9) nên chuyển cảnh liền mạch. Đã gắn vào tour xem trước (V01, 2 chiều), kiểm thử máy tính + iPhone đạt. Còn logo Veo → chưa dùng cho khách.
+- Hướng: D5 cho các đoạn chính; nếu dùng AI chỉ cho cặp ảnh render cùng góc / cùng chi tiết (ảnh đầu – cuối dựng từ một mô hình).
+
+## Chờ chủ hệ thống
+1. Xem bản trình diễn trên iPhone / Android / mở từ Zalo. Đánh giá cảm giác chuyển cảnh (tốc độ, độ mượt, góc máy) so với video tham khảo.
+2. Sao lưu dữ liệu thật (BACKUP.md bước 1–5) rồi báo "đã sao lưu".
+3. Tạo Supabase project staging (DEVELOPMENT.md) khi tới giai đoạn 03.
+4. Cung cấp hồ sơ Nhà anh Bắc – Chị Tuyền: file SketchUp, bản vẽ mặt bằng, render D5 (gửi riêng, không đưa lên GitHub công khai).
+5. Quyết định nguồn video cho nhà thật: camera animation từ D5 / SketchUp (0 đồng, chính xác) hay AI video (Higgsfield, tốn credit).
+
+## Việc tiếp theo (khi được duyệt)
+- GĐ 01b: dựng tour thật cho Nhà anh Bắc – Chị Tuyền từ SketchUp / D5 theo `references/townhouse-workflow.md`.
+- GĐ 02: cờ tính năng `hnax-flags.js` (mặc định tắt) + nút "Thiết kế & Trình diễn" trên thẻ dự án (chỉ khi cờ bật) + kind `tours` (metadata) + bucket riêng tư `design`.
+
+## Lỗi / hạn chế còn tồn tại
+- Mô hình minh họa đơn giản (khối hộp, ánh sáng cơ bản, vài mảng tối ở mép sàn / lan can cầu thang): chỉ để thử bộ máy, **không** đại diện chất lượng hình ảnh cuối cùng (sẽ dùng D5).
+- Video 1280×720, 30 fps; chưa có bản 1080p / mobile riêng.
+- Chưa kiểm thử trên thiết bị thật (Safari iPhone, Zalo). Chromium kiểm thử phát MP4 H.264 và WebM.
+- Trang xem trước Artifact: nếu trình duyệt chặn video, bộ máy tự chuyển ảnh mờ dần (FALLBACK).
+- Chưa có cờ tính năng trong app (module chưa tích hợp nên không ảnh hưởng production).
+
+## Chi phí / credit đã dùng
+0 đồng. Không gọi dịch vụ AI trả phí nào.
