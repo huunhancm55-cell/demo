@@ -70,3 +70,8 @@ Trình xem artifact (giả lập viewer của claude.ai): trang tham quan tải 
 ## 6. Trước triển khai đợt 1 (02/12/2026) — đúng bản PR (main + phần HN-AX chọn lọc)
 - Hồi quy 31 bộ (t…t31 trừ t22) + t34 công trình mẫu: ✅ tất cả đạt, máy chủ giả lập sạch từng bộ.
 - t10 lúc đầu lỗi "kế hoạch mới: 0%, đúng tiến độ" — **cả trên bản production** — do kịch bản đặt cứng ngày khởi công 01/12/2026, sang 02/12 mốc đầu thành trễ. Sửa kịch bản dùng ngày hôm nay → đạt 17/17. Không phải lỗi app.
+
+## 7. Đợt 2 (02/12/2026) — loại công trình + ảnh thực tế
+- t35 (mới): ✅ 21/21. Gồm: chọn / bỏ chọn loại; lưu loại và ảnh thực tế theo từng công trình; bỏ ảnh khỏi trưng bày thì bỏ luôn dấu thực tế; dữ liệu link có `kind` / `real` hợp lệ; khách: nhãn loại, lọc hạng mục (kể cả kết hợp với lọc phong cách, kết quả rỗng), dòng Hạng mục, nhãn ảnh, chân trang theo loại; công trình chưa chọn loại hiển thị như cũ.
+- t34 công trình mẫu (đợt 1): ✅ 23/23.
+- Hồi quy t…t31 (trừ t22, lỗi có sẵn của kịch bản): ✅ tất cả đạt. t20 lỗi 1 lần do chờ hết giờ, chạy lại đạt 2/2 trên bản mới và đạt trên main → chập chờn của kịch bản, không phải hồi quy.

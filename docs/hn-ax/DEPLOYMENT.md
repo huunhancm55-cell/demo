@@ -7,6 +7,11 @@
 - Sao lưu trước triển khai: chủ hệ thống đã xuất `sao-luu-xay-dung-2026-12-01.json`. Rollback cấp 1: tắt cờ / tắt khẩn cấp; cấp 2: Revert PR.
 - Tour biệt thự vườn (ảnh render thật + 1 đoạn video Veo) **không** nằm trong repo công khai; khách xem qua link trang trình diễn riêng (chia sẻ từ claude.ai) điền vào ô "Link tham quan 3D" của công trình mẫu. Lưu trữ tour trên Supabase là việc của GĐ 02–03.
 
+## Đợt 2 — 02/12/2026: loại công trình + ảnh thực tế (theo yêu cầu chủ hệ thống)
+- Chỉ sửa `portfolio.js`, `mau.js`, `mau.html`, `style.css`, `sw.js` (CACHE v37). Vẫn nằm sau cờ `enablePortfolio`.
+- Trường mới `showcase.kind`, `showcase.real` (thêm, không đổi trường cũ). Trang khách cũ / dữ liệu cũ vẫn hiển thị bình thường.
+- Rollback: tắt cờ, hoặc revert PR.
+
 ## Điều kiện cho các đợt sau
 
 
