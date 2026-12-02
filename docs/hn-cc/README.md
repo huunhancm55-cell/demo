@@ -1,7 +1,7 @@
 # HN COST CONTROL v1.0 — Tài chính & chi phí công trình
 
 Nhánh phát triển: `feature/hn-cost-control` · Mốc ổn định trước nâng cấp: `backup/stable-2026-12-02` (= `main` d97aa46)
-Trạng thái: **GĐ 0 + 1 đã lên app (PR #32, cờ tắt mặc định).** GĐ 2.1–2.4 (chấm công, lương tuần, giám sát chấm công) xong + kiểm thử, chờ merge. Kế hoạch: `PHASE2_PLAN.md`.
+Trạng thái: GĐ 0 + 1 (PR #32) và GĐ 2.1–2.4 (PR #33, đã chạy `attend.sql`) **đã lên app**. **GĐ 2.5–2.7 + GĐ 3 xong, đã kiểm thử, chờ merge** (cần chạy thêm `supabase/fieldops.sql`). Kế hoạch: `PHASE2_PLAN.md`.
 Cờ tính năng: `enableCostControl` (Cài đặt → Tính năng thử nghiệm → "Tài chính & chi phí"), **mặc định tắt**.
 
 ---
@@ -45,7 +45,12 @@ Không thêm loại bản ghi đồng bộ mới → **không cần migration m�
 | Lương (GĐ 2) | bản ghi `pay` đối trừ `w:<người>@<công trình>` (mỗi công trình một bản ghi) | Ứng lương = trả trước; trả lương = đối trừ nợ lương; không thêm chi phí |
 
 Hai loại bản ghi mới: máy dùng bản cũ bỏ qua; giám sát chỉ đồng bộ khi máy chủ đã chạy `supabase/attend.sql`, đẩy riêng nên máy chủ từ chối cũng không ảnh hưởng tiến độ / nhật ký.
-Chưa làm (GĐ 2.5–2.7): phiếu đề nghị vật tư dạng dữ liệu, tạm ứng công trường, đối chiếu nghiệm thu – thanh toán.
+| Đề nghị của giám sát (GĐ 2.5) | **loại bản ghi mới `freq`**: `kind` mat (items[]) / cost (amount, vendor, fromAdv), `photos`, `status` req / done / rej, `ans`, `costIds` | Chưa phải chi phí. Duyệt → phiếu chi có `freqId`. Giám sát chỉ sửa khi còn "Chờ duyệt" (máy chủ chặn) |
+| Thao tác vật tư (GĐ 2.5) | tách phiếu: `splitOf`, `xferFrom`, `loss`; trả hàng = giảm phiếu + `hist` | Tổng số lượng / tiền luôn bảo toàn, không cộng trùng |
+| Định mức, ngân sách mã công tác (GĐ 2.5) | `p.fin.norms[{name, qty, unit}]`, `p.fin.codes[{code, name, grp, amount}]` | Dán thẳng từ Excel |
+| Tạm ứng công trường (GĐ 2.6) | `pay` + `adv:'site'`, quyết toán = `allocs` vào khoản chi, hoàn ứng = `back[]` | Tạm ứng là dòng tiền, chưa phải chi phí |
+| Phân bổ chi phí chung (GĐ 3) | `costs` `type:'oh'`, `lines[{pid, amount}]` | Công trình cộng vào CPC; toàn công ty chỉ trừ phần chưa phân bổ |
+| Số dư quỹ (GĐ 3) | `S.settings.fin.open {date, cash, bank}` | |
 
 ## 3. Bộ máy tính (`finCalc(pid)` trong `xaydung/finance.js`)
 
@@ -70,8 +75,7 @@ Không bao giờ: lấy tiền đã thu làm doanh thu; lấy tiền đã chi l�
 
 ## 4. Cảnh báo (xanh / vàng / đỏ; bấm vào mở đúng dữ liệu)
 
-Đã có: (1) thực tế + cam kết vượt ngân sách (tổng và từng nhóm) · (2) dùng ≥ 80% ngân sách (chỉnh ngưỡng: `S.settings.fin.warnPct`) · (3) lợi nhuận dự báo < mục tiêu · (4) chi phí dự báo > doanh thu · (5) vượt ngân sách giai đoạn · (7) nghi nhập trùng · (8) phát sinh chưa duyệt · (9) nợ quá hạn · (11) dự báo lâu chưa cập nhật (`staleDays`, mặc định 14 ngày) · dự báo còn lại < phần đã cam kết.
-Chưa có: (6) vật tư vượt định mức (cần định mức, GĐ 2) · (10) tạm ứng công trường chưa quyết toán (GĐ 2).
+Đủ 11 cảnh báo theo yêu cầu: (1) thực tế + cam kết vượt ngân sách (tổng và từng nhóm) · (2) dùng ≥ 80% ngân sách (chỉnh ngưỡng: `S.settings.fin.warnPct`) · (3) lợi nhuận dự báo < mục tiêu · (4) chi phí dự báo > doanh thu · (5) vượt ngân sách giai đoạn · (7) nghi nhập trùng · (8) phát sinh chưa duyệt · (9) nợ quá hạn · (11) dự báo lâu chưa cập nhật (`staleDays`, mặc định 14 ngày) · (6) vật tư vượt định mức · (10) tạm ứng công trường quá hạn chưa quyết toán. Thêm: vượt ngân sách mã công tác, đợt thanh toán đến hạn chưa thu, đề nghị chờ duyệt, chấm công > 1,5 công hoặc > 12 giờ / ngày, chưa có đơn giá, công chưa xác nhận, dự báo còn lại < phần đã cam kết.
 Vượt ngân sách **không khóa**: chủ thầu ghi lý do, lưu `overLog`.
 
 ## 5. Hướng dẫn dùng nhanh
@@ -88,6 +92,20 @@ Vượt ngân sách **không khóa**: chủ thầu ghi lý do, lưu `overLog`.
 6. Cuối tuần: **📈 Cập nhật chi phí còn lại** cho từng nhóm → có lợi nhuận dự báo.
 7. Tất cả dự án: **Tổng quan** = màn hình giám đốc (lọc loại hợp đồng / trạng thái, công trình cảnh báo đỏ lên đầu). **Nhật ký chi phí → ⬇ Excel đối chiếu** cho kế toán.
 
+## 5c. Giám sát đề nghị vật tư / chi phí hiện trường + vai trò Kế toán (một lần, sau khi merge GĐ 2.5–3)
+1. Supabase → SQL Editor → New query → dán `supabase/fieldops.sql` → **Run**. Chỉ thêm quyền, cuối file có lệnh gỡ.
+2. Giám sát kéo làm mới → thẻ công trình có **📦 Đề nghị vật tư**, **🧾 Chi phí hiện trường**, **Đã gửi**.
+3. Kế toán: Cài đặt → Giám sát & cai thợ → thêm tài khoản, vai trò **Kế toán**. Kế toán thấy Hôm nay / Tài chính / Hồ sơ / Cài đặt; nhập chứng từ, thu chi, công nợ, chấm công, trả lương, xuất báo cáo; **không** sửa dự án, hợp đồng, ngân sách, dự báo, đơn giá công, cài đặt (máy chủ chặn).
+
+## 5d. Dùng các phần mới
+- **Đề nghị** (Tài chính → Đề nghị): vật tư → "Duyệt & đặt hàng" (nhập đơn giá, nhà cung cấp, tình trạng); chi phí hiện trường → "Duyệt & ghi chi phí" (trừ tạm ứng / công ty đã trả / chưa trả). Từ chối có lý do, giám sát thấy.
+- **Vật tư**: mở phiếu vật tư đã xác nhận → nút **Vật tư ▾**: dùng một phần, điều chuyển, trả hàng, hao hụt.
+- **Định mức / mã công tác**: Thiết lập hợp đồng & ngân sách → dán từ Excel.
+- **Tạm ứng công trường** (Thu chi & công nợ): + Tạm ứng → Quyết toán (chọn khoản chi trả bằng tiền ứng) → Hoàn ứng phần thừa.
+- **Đối chiếu thanh toán**: Tổng quan công trình → bảng đợt thanh toán / nghiệm thu / đã thu.
+- **Tổng quan công ty**: biểu đồ dòng tiền 6 tháng, số dư tiền mặt / ngân hàng (nhập số dư đầu kỳ), phân bổ chi phí chung.
+- **Báo cáo**: tuần công trình / tháng công ty → xem, **In / lưu PDF** (hộp thoại in → Lưu thành PDF), **Excel**.
+
 ## 6. Sao lưu và rollback
 
 **Trước khi bật cho dữ liệu thật:** Cài đặt → **⬇ Xuất sao lưu** → giữ file `sao-luu-xay-dung-<ngày>.json` (máy tính + Drive).
@@ -100,17 +118,13 @@ Vượt ngân sách **không khóa**: chủ thầu ghi lý do, lưu `overLog`.
 
 ## 7. Hạn chế và việc còn lại
 
-**Giai đoạn 2 (tự động hóa) — đã làm 2.1–2.4** (công nhân, chấm công ngày / nửa ngày / giờ + tăng ca, xác nhận tuần, lương tuần, ứng / trả lương, tổ khoán không tính tiền công, cảnh báo > 12 giờ / ngày, giám sát chấm công). Còn lại:
-- Tổng hợp lương theo tháng (hiện theo tuần); in bảng lương.
-- Phiếu đề nghị cấp vật tư dạng dữ liệu (Đề nghị → Duyệt → Đặt hàng), điều chuyển vật tư giữa công trình, trả hàng, hao hụt, định mức (cảnh báo 6). Hiện đặt hàng / tồn / đã dùng làm trên phiếu chi phí; chưa tách dùng một phần.
-- Tạm ứng công trường cho giám sát và quyết toán (cảnh báo 10); số dư tiền mặt / ngân hàng đầu kỳ.
-- Phân bổ chi phí quản lý chung công ty vào công trình (hiện theo dõi riêng, trừ ở lợi nhuận toàn công ty).
-- Liên kết ngân sách mức 2 với mã công tác dự toán (hiện chỉ ghi mã trên phiếu); nhập ngân sách từ Excel.
-
-**Giai đoạn 3 (kiểm soát) — chưa làm**
-- Báo cáo tuần công trình / tháng công ty (PDF theo mẫu Hữu Nhân), biểu đồ dòng tiền theo tháng.
-- **Vai trò Kế toán và Giám sát nhập chi phí hiện trường**: cần chạy thêm SQL trên Supabase (thêm vai trò `accountant`, cho `supervisor` ghi `costs` của công trình được giao nhưng không đọc giá vốn / lợi nhuận). Chưa viết vì cần chủ hệ thống chạy SQL trên project thật; hiện **chỉ chủ thầu** dùng module.
-- "Chỉ kế toán không sửa ngân sách đã duyệt" cần tách quyền ở máy chủ (cùng đợt SQL trên).
+**Đã làm đủ GĐ 2 và GĐ 3** theo yêu cầu. Những điểm làm khác hoặc còn giới hạn:
+- Lương tổng hợp theo tuần trên màn hình; theo tháng nằm trong báo cáo tháng (xem / in / Excel).
+- Nhập ngân sách từ Excel bằng cách **dán** (sao chép vùng ô trong Excel → dán), chưa đọc trực tiếp file .xlsx.
+- Báo cáo PDF qua hộp thoại in của trình duyệt (chọn "Lưu thành PDF").
+- Người thuộc tổ khoán: không tính tiền công, hiện "trong giá khoán" ở bảng lương; không có cảnh báo riêng (tránh báo mãi một việc đúng).
+- Kế toán không thêm công nhân / sửa đơn giá công (đơn giá nằm trong cài đặt chủ thầu).
+- Ảnh chi phí hiện trường nằm trên đề nghị (xem ở tab Đề nghị), không chép sang Hồ sơ.
 
 **Hạn chế đã biết**
 - Doanh thu nghiệm thu tự động chỉ có khi công trình có lịch thanh toán gắn mốc; nếu không, nhập tay trong Thiết lập.
@@ -138,4 +152,7 @@ Chưa chạy SQL: giám sát không thấy nút chấm công, mọi thứ khác 
 | `xaydung/attend.js` | **Mới (GĐ 2)** — công nhân, đơn giá, chấm công (chủ thầu + giám sát), lương tuần, ứng / trả lương |
 | `xaydung/sync.js` (GĐ 2) | +2 loại bản ghi `attend`, `workers`; giám sát đồng bộ 2 loại này khi máy chủ cho phép (hỏi hàm `hn_attend_on`), đẩy riêng, chỉ thêm công nhân mới |
 | `supabase/attend.sql` (GĐ 2) | **Mới** — quyền giám sát chấm công (chỉ thêm quyền, có lệnh gỡ) |
+| `xaydung/finops.js` (GĐ 2.5–3) | **Mới** — đề nghị giám sát, thao tác vật tư, tạm ứng công trường, đối chiếu thanh toán, cảnh báo bổ sung, phân bổ chi phí chung, số dư quỹ, biểu đồ dòng tiền, báo cáo tuần / tháng |
+| `supabase/fieldops.sql` (GĐ 2.5–3) | **Mới** — quyền đề nghị của giám sát + vai trò kế toán (chỉ thêm quyền, có lệnh gỡ) |
+| `xaydung/sync.js`, `app.js`, `crew.js` (GĐ 3) | Loại bản ghi `freq`; vai trò kế toán (chỉ đẩy loại được ghi, không dọn tệp); tab và quyền thao tác của kế toán |
 | `docs/hn-cc/` | Tài liệu này, báo cáo kiểm thử, kịch bản kiểm thử |
