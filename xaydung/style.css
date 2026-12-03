@@ -438,6 +438,14 @@ a.btn { text-decoration: none; color: inherit; display: inline-flex; align-items
 
 /* Tiến độ đợt 5: tài khoản đội thợ */
 .crew-row { border-top: 1px solid var(--line); padding: 12px 0; }
+.crew-pjd { margin-top: 8px; border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; }
+.crew-pjd > summary { display: flex; flex-direction: column; gap: 2px; padding: 10px 22px 10px 0; cursor: pointer; list-style: none; position: relative; min-height: 44px; justify-content: center; }
+.crew-pjd > summary::-webkit-details-marker { display: none; }
+.crew-pjd > summary::after { content: '▸'; position: absolute; right: 0; top: 50%; transform: translateY(-50%); color: var(--muted); }
+.crew-pjd[open] > summary::after { content: '▾'; }
+.crew-pjd > summary .clip { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crew-pjd .crew-pj { flex-direction: column; flex-wrap: nowrap; gap: 4px; margin: 0 0 10px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.crew-pjd .crew-pj .chk { min-height: 36px; }
 .crew-pj { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; }
 .crew-pj .chk { font-size: 13.5px; }
 
