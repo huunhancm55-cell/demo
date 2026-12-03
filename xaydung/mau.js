@@ -12,7 +12,8 @@
   const img = id => `${base}${encodeURIComponent(id)}.jpg`;
   const safeUrl = u => (/^https:\/\//i.test(u || '') ? u : '');
   const STEPS = [['Nhận bản vẽ & khảo sát', 'Xem bản vẽ, khảo sát hiện trạng công trình'], ['Lập dự toán & báo giá', 'Báo giá chi tiết 3 gói: Trọn gói / Thô + nhân công hoàn thiện / Nhân công'], ['Ký hợp đồng', 'Giá chốt theo dự toán, thanh toán theo từng mốc tiến độ'], ['Chuẩn bị khởi công', 'Định vị ranh mốc, ghi nhận hiện trạng nhà lân cận'], ['Thi công phần thô', 'Nghiệm thu thép, cốp pha trước mỗi lần đổ bê tông'], ['Hoàn thiện', 'Chống thấm, ốp lát, sơn, lắp thiết bị; phát sinh đều ký xác nhận trước'], ['Bàn giao & bảo hành', 'Nghiệm thu bàn giao, bảo hành 12 tháng']];
-  let D = null, filter = '', fkind = '';
+  const STEPS_FULL = [['Khảo sát & tư vấn', 'Khảo sát hiện trạng, trao đổi nhu cầu, công năng, ngân sách'], ['Báo giá & ký hợp đồng thiết kế', 'Phí thiết kế theo diện tích; thanh toán 30% khi ký'], ['Lên mặt bằng', 'Đo đạc, lên mặt bằng công năng, sửa đến khi chốt (7–10 ngày)'], ['Phối cảnh 3D', '3D mặt tiền, sửa 3 lần; thanh toán 40% khi duyệt (10–15 ngày)'], ['Hồ sơ thiết kế & xin phép', 'Kiến trúc, kết cấu, điện nước; nộp hồ sơ xin phép; thanh toán 30% khi bàn giao (15–20 ngày)'], ['Lập dự toán & báo giá thi công', '3 gói: Trọn gói / Thô + nhân công hoàn thiện / Nhân công; ký thi công trong 6 tháng được trừ 50% / 30% phí thiết kế'], ['Ký hợp đồng thi công', 'Giá chốt theo dự toán, thanh toán theo từng mốc tiến độ'], ...STEPS.slice(3)];
+  let D = null, filter = '', fkind = '', proc = 'build';
   const KINDS = { tk: 'Thiết kế', tc: 'Thi công', tktc: 'Thiết kế & thi công' };
   const BY = { tk: 'Thiết kế bởi', tc: 'Thi công bởi', tktc: 'Thiết kế & thi công bởi' };
 
@@ -30,8 +31,10 @@
       ${styles.length > 1 ? `<div class="chips" role="group" aria-label="Lọc theo phong cách"><button type="button" data-f="" class="${filter ? '' : 'on'}">Tất cả (${D.items.length})</button>${styles.map(s => `<button type="button" data-f="${esc(s)}" class="${filter === s ? 'on' : ''}">${esc(s)} (${D.items.filter(i => i.style === s).length})</button>`).join('')}</div>` : ''}
       <div class="grid">${items.map(i => `<button type="button" class="item" data-i="${esc(i.key)}"><div class="ph"><img loading="lazy" src="${img(i.cover)}" alt="${esc(i.title)}">${KINDS[i.kind] ? `<span class="k">${KINDS[i.kind]}</span>` : ''}<span class="n">${i.photos.length} ảnh${i.tour ? ' · 3D' : ''}</span></div>
         <h2>${esc(i.title)}</h2><p>${[i.scale, i.style, i.place].filter(Boolean).map(esc).join(' · ')}</p></button>`).join('') || '<p class="empty">Không có công trình phù hợp.</p>'}</div>
-      <h2 class="mau-h2">Quy trình thi công nhà ở</h2><p class="intro">Rõ ràng từng bước, minh bạch từng chi phí.</p>
-      <ol class="mau-steps">${STEPS.map(([t, n], i) => `<li><i>${i + 1}</i><div><b>${esc(t)}</b><span>${esc(n)}</span></div></li>`).join('')}</ol>
+      <h2 class="mau-h2">Quy trình làm việc</h2>
+      <div class="chips" role="group" aria-label="Chọn quy trình"><button type="button" data-proc="build" class="${proc === 'build' ? 'on' : ''}">Đã có bản vẽ (${STEPS.length} bước)</button><button type="button" data-proc="full" class="${proc === 'full' ? 'on' : ''}">Thiết kế & thi công (${STEPS_FULL.length} bước)</button></div>
+      <p class="intro">${proc === 'full' ? 'Hữu Nhân thiết kế trọn bộ rồi thi công — một đầu mối từ bản vẽ đến chìa khóa.' : 'Anh / chị đã có bản vẽ: gửi bản vẽ để nhận báo giá dự toán chi tiết.'} Rõ ràng từng bước, minh bạch từng chi phí.</p>
+      <ol class="mau-steps">${(proc === 'full' ? STEPS_FULL : STEPS).map(([t, n], i) => `<li><i>${i + 1}</i><div><b>${esc(t)}</b><span>${esc(n)}</span></div></li>`).join('')}</ol>
       <p class="foot">© ${esc(D.company.name)}${D.updated ? ` · cập nhật ${new Date(D.updated).toLocaleDateString('vi-VN')}` : ''}</p>`;
   }
   function detail(key) {
@@ -72,6 +75,7 @@
   document.addEventListener('click', e => {
     const f = e.target.closest('[data-f]'), k = e.target.closest('[data-fk]'), it = e.target.closest('.item');
     if (f) { filter = f.dataset.f; list(); }
+    const pr = e.target.closest('[data-proc]'); if (pr) { proc = pr.dataset.proc; list(); }
     if (k) { fkind = k.dataset.fk; list(); }
     if (it) location.hash = hashFor(it.dataset.i);
   });
