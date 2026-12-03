@@ -1,0 +1,50 @@
+// Quy trình 11 bước khi Hữu Nhân nhận thiết kế: bước hiện tại đi theo hợp đồng / tiến độ thiết kế rồi thi công
+const { chromium, devices } = require('playwright');
+const SP = process.argv[2], APP = 'http://localhost:8765/index.html', SRV = 'http://localhost:8766';
+const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
+(async () => {
+  const b = await chromium.launch(), errs = [];
+  const W = await (await b.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+  W.on('pageerror', e => errs.push('owner: ' + e.message)); W.on('dialog', d => d.accept());
+  await W.goto(APP); await W.evaluate(srv => localStorage.setItem('qlxd-sb', JSON.stringify({ url: srv, key: 'k'.repeat(40) })), SRV); await W.reload();
+  await W.click('text=Xem thử dữ liệu mẫu');
+  await W.click('#nav >> text=Cài đặt'); await W.fill('#sbEmail', 'chu@test.vn'); await W.fill('#sbPass', 'matkhau123'); await W.click('#sbLogin button[type=submit]'); await W.waitForSelector('#syncChip.ok', { timeout: 15000 });
+  const r = await W.evaluate(() => {
+    const out = {}, id = uid(); S.projects.unshift({ id, name: 'Biệt thự chị Nhi', status: 'active', photos: [] });
+    const st = () => { const x = buildSteps(id); return x ? x.v + ':' + x.cur + (x.done ? ':xong' : '') : 'null'; };
+    out.blank = st();
+    const q = { id: uid(), projectId: id, form: 'design', no: 'BG-TK', date: today(), items: [] }; S.quotes.push(q); out.quote = st();
+    q.ct = { form: 'design', no: 'HĐTK', date: today(), pay: JSON.parse(JSON.stringify(FORMS.design.pay)) }; out.contract = st();
+    const mk = (group, name) => ({ id: uid(), projectId: id, group, name, start: today(), days: 5, done: false, photos: [], order: S.tasks.length });
+    const plan = [mk('Giai đoạn 1 – Mặt bằng', 'Khảo sát, đo đạc, lên mặt bằng'), mk('Giai đoạn 2 – Phối cảnh 3D', 'Phối cảnh 3D mặt tiền'), mk('Giai đoạn 2 – Phối cảnh 3D', 'Bên A duyệt phối cảnh 3D'), mk('Giai đoạn 3 – Hồ sơ thiết kế', 'Kiến trúc, kết cấu, điện nước'), mk('Giai đoạn 3 – Hồ sơ thiết kế', 'Bàn giao hồ sơ')];
+    S.tasks.push(...plan); out.plan = st();
+    plan[0].done = true; out.mb = st();
+    plan.slice(0, 3).forEach(t => { t.done = true; }); out.p3d = st();
+    plan.forEach(t => { t.done = true; t.doneDate = today(); }); out.hs = st();
+    const cq = { id: uid(), projectId: id, form: 'rough', no: 'BG-TC', date: today(), items: [] }; S.quotes.push(cq); out.cquote = st();
+    cq.ct = { form: 'rough', no: 'HĐTC', date: today(), pay: [{ label: 'Khi ký hợp đồng', pct: 30 }] }; out.ccontract = st();
+    const cons = [mk('Chuẩn bị', 'Nhận mặt bằng'), mk('Phần móng', 'Đổ bê tông móng'), mk('Hoàn thiện', 'Sơn nước'), mk('Bàn giao', 'Bàn giao công trình')];
+    S.tasks.push(...cons); out.prep = st();
+    cons[0].done = true; out.tho = st();
+    cons[1].done = true; out.ht = st();
+    cons.forEach(t => { t.done = true; t.doneDate = '2026-12-01'; }); out.end = st(); out.wt = buildSteps(id).warrantyTo;
+    out.build = buildSteps(S.projects.find(p => /4 tầng/.test(p.name)).id).v;
+    save(); render(); out.id = id; return out;
+  });
+  ok(r.blank === 'null', 'dự án chưa có gì: chưa hiện quy trình');
+  ok(r.quote === 'full:2' && r.contract === 'full:3', 'có báo giá thiết kế → bước 2; ký hợp đồng thiết kế → bước 3 (lên mặt bằng)');
+  ok(r.plan === 'full:3' && r.mb === 'full:4' && r.p3d === 'full:5' && r.hs === 'full:6', 'theo tiến độ thiết kế: mặt bằng (3) → phối cảnh 3D (4) → hồ sơ (5) → xong thiết kế (6 báo giá thi công)');
+  ok(r.cquote === 'full:6' && r.ccontract === 'full:7', 'báo giá thi công → 6; ký hợp đồng thi công → 7');
+  ok(r.prep === 'full:8' && r.tho === 'full:9' && r.ht === 'full:10', 'thi công: chuẩn bị (8) → phần thô (9) → hoàn thiện (10)');
+  ok(r.end === 'full:11:xong' && r.wt === '2027-12-01', 'bàn giao xong → bước 11, bảo hành tới 01/12/2027');
+  ok(r.build === 'build', 'công trình khách có bản vẽ sẵn (không có thiết kế): vẫn quy trình 7 bước');
+  // Khách mở link
+  await W.evaluate(id => { S.tasks.filter(t => t.projectId === id && !/Giai đoạn/.test(t.group)).forEach(t => { t.done = false; }); S.tasks.filter(t => t.projectId === id && /Phần móng|Hoàn thiện|Bàn giao/.test(t.group)).forEach(t => { t.done = false; }); S.tasks.find(t => t.projectId === id && t.group === 'Chuẩn bị').done = true; save(); }, r.id);
+  await W.evaluate(async id => { await Share.enable(id); }, r.id);
+  const C = await (await b.newContext({ ...devices['iPhone 14'] })).newPage(); C.on('pageerror', e => errs.push('khách: ' + e.message));
+  await C.goto(await W.evaluate(id => shareLink(proj(id)), r.id)); await C.waitForSelector('.xv-steps');
+  const txt = await C.textContent('#xv');
+  ok(/Quy trình thiết kế & thi công/.test(txt) && await C.locator('.xv-steps li').count() === 11 && await C.locator('.xv-steps li.ok').count() === 8 && /9\. Thi công phần thô\s*Đang ở bước này/.test(await C.textContent('.xv-steps li.now')), 'khách: "Quy trình thiết kế & thi công" 11 bước, 8 bước đã qua, đang ở bước 9 phần thô');
+  await C.locator('.xv-steps').screenshot({ path: SP + '/t48-khach.png' });
+  console.log('ERRORS:', errs); await b.close();
+})().catch(e => { console.error(e); process.exit(1); });

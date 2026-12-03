@@ -62,7 +62,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   const C = await (await b.newContext({ ...devices['iPhone 14'] })).newPage(); C.on('pageerror', e => errs.push('khách: ' + e.message));
   await C.goto(link); await C.waitForSelector('.item');
   ok(await C.locator('.item').count() === 2 && /Một số công trình/.test(await C.textContent('.intro')), 'khách: thấy 2 công trình + lời giới thiệu');
-  ok(await C.locator('.chips button').count() === 3, 'lọc theo phong cách: Tất cả / Tân cổ điển / Hiện đại');
+  ok(await C.locator('[aria-label="Lọc theo phong cách"] button').count() === 3, 'lọc theo phong cách: Tất cả / Tân cổ điển / Hiện đại');
   await C.click('.chips button:has-text("Hiện đại")'); ok(await C.locator('.item').count() === 1, 'lọc "Hiện đại" → 1 công trình');
   await C.click('.item'); await C.waitForSelector('#dt:not([hidden]) .specs');
   const spec = await C.textContent('.specs');

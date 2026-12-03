@@ -84,7 +84,21 @@ function shareLink(p) {
 }
 // Công trình đang ở bước nào trong quy trình thi công 7 bước (hiện cho chủ nhà); null = chưa vào giai đoạn thi công
 const STEP_DESIGN = /thiết kế|mặt bằng|phối cảnh|hồ sơ/i;
+// Hai quy trình: 'build' = khách đã có bản vẽ (7 bước); 'full' = Hữu Nhân thiết kế rồi thi công (11 bước, 5 bước thiết kế đứng trước)
 function buildSteps(pid) {
+  const p = proj(pid), all = tasksOf(pid), dT = all.filter(t => STEP_DESIGN.test(t.group || ''));
+  const dQ = S.quotes.filter(q => q.projectId === pid && q.form === 'design');
+  const full = dT.length > 0 || dQ.length > 0 || (S.design || []).some(d => d.projectId === pid);
+  const b = buildStage(pid);
+  if (!full) return b ? { v: 'build', ...b } : null;
+  if (b) return { v: 'full', ...b, cur: b.cur + 4 }; // bước thi công 2–7 → 6–11
+  let cur;
+  if (dT.length) { const nx = dT.find(t => !t.done); cur = !nx ? 6 : /hồ sơ|kỹ thuật/i.test(nx.group) ? 5 : /phối cảnh|3d|cơ sở/i.test(nx.group) ? 4 : 3; }
+  else cur = dQ.some(q => q.ct && q.ct.form === 'design') ? 3 : dQ.length ? 2 : 1;
+  return { v: 'full', cur };
+}
+// Bước trong quy trình thi công 7 bước (null = chưa có báo giá / hợp đồng / kế hoạch thi công)
+function buildStage(pid) {
   const p = proj(pid), cons = tasksOf(pid).filter(t => !STEP_DESIGN.test(t.group || ''));
   const consQ = S.quotes.filter(q => q.projectId === pid && q.form !== 'design');
   if (!cons.length) {

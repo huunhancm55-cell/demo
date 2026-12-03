@@ -39,7 +39,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   const sid = await W.evaluate(() => S.projects.find(p => /4 tầng/.test(p.name)).id);
   const st = await W.evaluate(p => [buildSteps(p), shareSnapshot(p).steps], sid);
   ok(st[0] && st[0].cur >= 4 && st[0].cur <= 6 && st[1].cur === st[0].cur, `công trình đang thi công: đang ở bước ${st[0].cur} trong quy trình 7 bước`);
-  ok(await W.evaluate(p => !buildSteps(p), pid), 'công trình mới ở giai đoạn thiết kế: không hiện quy trình thi công');
+  ok(await W.evaluate(p => { const x = buildSteps(p); return x && x.v === 'full' && x.cur === 3; }, pid), 'công trình nhận thiết kế: quy trình thiết kế & thi công, đang ở bước 3 (lên mặt bằng)');
   await W.evaluate(async p => { await Share.enable(p); }, sid);
   const C = await (await b.newContext({ ...devices['iPhone 14'] })).newPage(); C.on('pageerror', e => errs.push('khách: ' + e.message));
   await C.goto(await W.evaluate(p => shareLink(proj(p)), sid)); await C.waitForSelector('.xv-steps');
@@ -48,11 +48,12 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await C.locator('.xv-steps').screenshot({ path: SP + '/t46-steps.png' });
   // Hoàn thành hết → bước 7 + hạn bảo hành
   const w = await W.evaluate(p => { tasksOf(p).forEach(t => { t.done = true; t.doneDate = '2026-11-30'; }); save(); return buildSteps(p); }, sid);
-  ok(w.cur === 7 && w.done && w.warrantyTo === '2027-11-30', `bàn giao xong → bước 7, bảo hành tới ${w.warrantyTo} (12 tháng)`);
+  ok(w.v === 'build' && w.cur === 7 && w.done && w.warrantyTo === '2027-11-30', `bàn giao xong → bước 7, bảo hành tới ${w.warrantyTo} (12 tháng)`);
   // Trang công trình mẫu
   await W.evaluate(async p => { const pr = proj(p); pr.showcase = { on: true, key: 'k1', title: 'Nhà phố mẫu', photos: [], cover: '' }; }, sid);
   const pf = await W.evaluate(async () => { try { await Portfolio.publish(); return portfolioLink(); } catch (e) { return 'ERR ' + e.message; } });
-  if (/^http/.test(pf)) { await C.goto(pf); await C.waitForSelector('.mau-steps'); ok(await C.locator('.mau-steps li').count() === 7 && /Bàn giao & bảo hành/.test(await C.textContent('.mau-steps')), 'trang Công trình mẫu: mục "Quy trình thi công nhà ở" 7 bước'); }
+  if (/^http/.test(pf)) { await C.goto(pf); await C.waitForSelector('.mau-steps'); ok(await C.locator('.mau-steps li').count() === 7 && /Bàn giao & bảo hành/.test(await C.textContent('.mau-steps')), 'trang Công trình mẫu: quy trình "Đã có bản vẽ" 7 bước');
+    await C.click('[data-proc=full]'); ok(await C.locator('.mau-steps li').count() === 11 && /Phối cảnh 3D/.test(await C.textContent('.mau-steps')), 'bấm "Thiết kế & thi công": 11 bước (5 bước thiết kế + 6 bước thi công)'); await C.locator('.mau-steps').screenshot({ path: SP + '/t48-mau.png' }); }
   else ok(false, 'không tạo được link công trình mẫu: ' + pf);
   console.log('ERRORS:', errs); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });
