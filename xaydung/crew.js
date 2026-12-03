@@ -17,9 +17,20 @@ async function loadCrew() {
   else { Crew.error = ''; Crew.list = data.filter(r => r.role === 'crew' || r.role === 'supervisor' || r.role === 'accountant'); Crew.owners = data.filter(r => r.role === 'owner' || !r.role).map(r => r.email); }
   if (S.ui.tab === 'settings' && $('#crewCard')) $('#crewCard').outerHTML = crewCardHTML();
 }
-const projChecks = (name, sel) => S.projects.length
-  ? `<div class="crew-pj">${S.projects.map(p => `<label class="chk"><input type="checkbox" name="${name}" value="${p.id}"${sel.includes(p.id) ? ' checked' : ''}> ${esc(p.name)}</label>`).join('')}</div>`
-  : '<p class="small muted">Chưa có công trình nào.</p>';
+// Danh sách công trình được giao: thu gọn, bấm mới mở. Đã giao đứng đầu, công trình lưu trữ (tạm dừng / xong) để cuối
+const pjSum = (sel) => { const ps = S.projects.filter(p => sel.includes(p.id)); return `<b>Công trình được giao (${ps.length})</b>${ps.length ? `<span class="small muted clip">${ps.map(p => esc(p.name)).join(' · ')}</span>` : '<span class="small muted">Chưa giao công trình nào — bấm để chọn</span>'}`; };
+const projChecks = (name, sel) => {
+  if (!S.projects.length) return '<p class="small muted">Chưa có công trình nào.</p>';
+  const arch = p => p.status === 'paused' || p.status === 'done';
+  const list = [...S.projects].sort((a, b) => sel.includes(b.id) - sel.includes(a.id) || arch(a) - arch(b));
+  const box = p => `<label class="chk"><input type="checkbox" name="${name}" value="${p.id}"${sel.includes(p.id) ? ' checked' : ''}> ${esc(p.name)}${arch(p) ? ' <span class="small muted">(lưu trữ)</span>' : ''}</label>`;
+  return `<details class="crew-pjd"><summary>${pjSum(sel)}</summary><div class="crew-pj">${list.map(box).join('')}</div></details>`;
+};
+// Tick / bỏ tick: cập nhật ngay dòng tóm tắt
+document.addEventListener('change', e => {
+  const d = e.target.closest && e.target.closest('.crew-pjd');
+  if (d && e.target.name) d.querySelector('summary').innerHTML = pjSum([...d.querySelectorAll('input:checked')].map(i => i.value));
+});
 
 function crewCardHTML() {
   if (Sync.role() !== 'owner') return '';
