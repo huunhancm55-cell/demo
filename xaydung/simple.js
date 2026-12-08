@@ -9,6 +9,28 @@ const myName = () => (window.Sync && Sync.signedIn() ? (Sync.me().name || Sync.m
 // Nhật ký hôm nay do người này gửi bằng màn đơn giản (mở lại để sửa, không tạo trùng)
 const myTodayLog = pid => S.logs.find(l => l.projectId === pid && l.date === today() && l.simple && l.simple.by === myName());
 // Danh sách tên thợ đã điểm danh ở các lần trước của công trình
+// Gợi ý "Hôm nay làm gì?": việc thường gặp theo giai đoạn đang làm (chạm chọn, chọn nhiều được)
+const SR_WORK = {
+  prep: ['Dọn mặt bằng', 'Định vị tim mốc', 'Làm lán trại, kho vật tư', 'Che chắn công trình', 'Nhận vật tư'],
+  pile: ['Ép cọc', 'Đào đất hố móng', 'Đập đầu cọc', 'Đổ bê tông lót'],
+  found: ['Đào đất hố móng', 'Đổ bê tông lót', 'Gia công cốt thép', 'Lắp cốt thép móng, đà kiềng', 'Lắp cốp pha', 'Đổ bê tông móng', 'Xây tường móng', 'Lấp đất, đầm nền'],
+  rough: ['Gia công cốt thép', 'Lắp cốt thép cột', 'Lắp cốt thép dầm sàn', 'Lắp cốp pha cột', 'Lắp cốp pha dầm sàn', 'Đổ bê tông cột', 'Đổ bê tông sàn', 'Tháo cốp pha', 'Xây tường', 'Tô trát', 'Đi ống điện âm', 'Đi ống nước âm', 'Kèo thép, lợp mái'],
+  finish: ['Chống thấm', 'Cán nền', 'Ốp lát gạch', 'Bả matit', 'Sơn nước', 'Đóng trần thạch cao', 'Lắp đặt điện', 'Lắp thiết bị vệ sinh', 'Lắp cửa', 'Lắp lan can, cầu thang', 'Vệ sinh công trình'],
+  any: ['Nhận vật tư', 'Dọn vệ sinh công trường', 'Sửa chữa, hoàn thiện lại', 'Nghiệm thu với chủ nhà'],
+};
+function srSuggest(pid) {
+  const list = tasksOf(pid), cur = list.find(t => !t.done), g = cur ? `${cur.group} ${cur.name}` : '';
+  const stage = !list.length ? ['prep', 'found', 'rough', 'finish'] : /chuẩn bị/i.test(g) ? ['prep', 'pile'] : /cọc/i.test(g) ? ['pile', 'found'] : /móng|đà kiềng|nền/i.test(g) ? ['found'] : /hoàn thiện|sơn|ốp|lát|chống thấm|cửa|thiết bị|trần|bàn giao/i.test(g) ? ['finish'] : ['rough'];
+  // Việc đã ghi ở các báo cáo trước của công trình này (hay dùng nhất trước)
+  const freq = new Map();
+  for (const l of S.logs.filter(x => x.projectId === pid).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30)) {
+    const items = [...((l.simple && l.simple.sugg) || []), ...String((l.simple && l.simple.extra) || '').split(/\n|;/)].map(x => x.trim()).filter(x => x && x.length <= 40);
+    for (const x of new Set(items)) freq.set(x, (freq.get(x) || 0) + 1);
+  }
+  const recent = [...freq].sort((a, b) => b[1] - a[1]).map(x => x[0]).slice(0, 8);
+  const base = stage.flatMap(k => SR_WORK[k]).concat(SR_WORK.any);
+  return { recent, base: [...new Set(base)].filter(x => !recent.includes(x)) };
+}
 const rosterOf = pid => [...new Set(S.logs.filter(l => l.projectId === pid).sort((a, b) => b.date.localeCompare(a.date)).flatMap(l => (l.simple && l.simple.attend) || []))];
 
 function openSimpleReport(pid) {
@@ -37,11 +59,14 @@ function openSimpleReport(pid) {
     taskPh: {}, pick: null, photos: old ? [...(old.photos || [])] : [], added: [],
     issue: old ? ((old.simple || {}).issues || []).length > 0 || !!old.issue : null,
     issues: old ? [...((old.simple || {}).issues || [])] : [], note: old ? (old.simple || {}).note || '' : '', extra: old ? (old.simple || {}).extra || '' : '',
+    sugg: old ? [...((old.simple || {}).sugg || [])] : [], moreSg: false,
   };
+  const sg = srSuggest(pid);
   const roster = () => [...new Set([...rosterOf(pid), ...st.attend])];
   const td = today();
   // Việc của hôm nay: đang làm, trễ, bắt đầu trong 2 ngày tới (chưa xong)
-  const work = tasksOf(pid).filter(t => !t.done && (t.start <= addDays(td, 2)) || st.tasks[t.id]).slice(0, 12);
+  let work = tasksOf(pid).filter(t => !t.done && (t.start <= addDays(td, 2)) || st.tasks[t.id]).slice(0, 12);
+  if (!work.length) work = tasksOf(pid).filter(t => !t.done).slice(0, 3);
   const draw = () => {
     const names = roster();
     $s('#srBody').innerHTML = `<p class="sr-sub">${WD[dt.getDay()]} ${ddmm(td)} · ${esc(myName())}${old ? ' · <b>đang sửa báo cáo đã gửi</b>' : ''}</p>
@@ -59,8 +84,12 @@ function openSimpleReport(pid) {
           return `<div class="sr-task${s ? ' ' + s : ''}"><div class="sr-tn">${esc(t.name)}<small>${s === 'done' ? `XONG HẲN · ${(st.taskPh[t.id] || []).length || 'đã có'} ảnh` : taskState(t, td) === 'late' ? `Trễ ${diffDays(td, taskEnd(t))} ngày` : t.start > td ? `Bắt đầu ${ddmm(t.start)}` : `Hạn ${ddmm(taskEnd(t))}`}</small></div>
             ${st.pick === t.id ? `<div class="sr-pickph"><p>Báo xong cần 1 ảnh:</p><div class="sr-2btn"><button type="button" class="sr-b cam" data-xph="${t.id}" data-src="cam">📷 Chụp ngay</button><button type="button" class="sr-b lib" data-xph="${t.id}" data-src="lib">🖼 Ảnh có sẵn</button></div><button type="button" class="sr-link" data-xcancel>Hủy</button></div>` : `<div class="sr-2btn"><button type="button" class="sr-b doing${s === 'doing' ? ' on' : ''}" data-tk="${t.id}" data-st="doing" aria-pressed="${s === 'doing'}">${s === 'doing' ? '✓ ' : ''}Có làm</button><button type="button" class="sr-b done${s === 'done' ? ' on' : ''}" data-tk="${t.id}" data-st="done" aria-pressed="${s === 'done'}">${s === 'done' ? '✓ ' : '📷 '}Xong</button></div>`}</div>`;
         }).join('') + '<p class="sr-hint">Bấm <b>Xong</b> rồi chụp ảnh hoặc chọn ảnh có sẵn của việc đã làm xong.</p>' : ''}
-        <label class="sr-lb" for="srExtra">${work.length ? 'Việc khác (nếu có)' : 'Hôm nay làm gì?'}</label>
-        <textarea id="srExtra" rows="${work.length ? 2 : 3}" placeholder="Bấm 🎤 trên bàn phím để nói thay gõ">${esc(st.extra)}</textarea></div>
+        <label class="sr-lb">${work.length ? 'Việc khác (chạm để chọn, chọn nhiều được)' : 'Hôm nay làm gì? (chạm để chọn, chọn nhiều được)'}</label>
+        ${(() => { const chip = x => `<button type="button" class="sr-chip${st.sugg.includes(x) ? ' on' : ''}" data-sg="${esc(x)}">${st.sugg.includes(x) ? '✓ ' : ''}${esc(x)}</button>`;
+          const base = st.moreSg ? sg.base : sg.base.slice(0, sg.recent.length ? 6 : 10), extraPicked = st.sugg.filter(x => !sg.recent.includes(x) && !base.includes(x));
+          return `${sg.recent.length ? `<p class="sr-hint">Hay làm ở công trình này:</p><div class="sr-names">${sg.recent.map(chip).join('')}</div>` : ''}
+          <div class="sr-names">${[...extraPicked, ...base].map(chip).join('')}${sg.base.length > base.length ? '<button type="button" class="sr-chip more" data-sgmore>+ Xem thêm việc</button>' : ''}</div>`; })()}
+        <textarea id="srExtra" rows="2" placeholder="Việc khác — gõ hoặc bấm 🎤 trên bàn phím để nói">${esc(st.extra)}</textarea></div>
       <div class="sr-step"><h3><i>5</i>Ảnh công trường</h3><div class="sr-g2"><button type="button" class="sr-cam" data-cam>📷 CHỤP ẢNH</button><button type="button" class="sr-cam lib" data-lib>🖼 ẢNH CÓ SẴN</button></div>
         <div class="sr-ths">${st.photos.map(ph => `<span class="sr-th"><img data-ph="${ph}" alt="Ảnh"><button type="button" data-rmph="${ph}" aria-label="Bỏ ảnh">×</button></span>`).join('')}</div></div>
       <div class="sr-step"><h3><i>6</i>Có vấn đề gì không?</h3>
@@ -110,6 +139,8 @@ function openSimpleReport(pid) {
     if (b.dataset.cam !== undefined) { const ids = await pickPhotos(true, true); st.added.push(...ids); st.photos.push(...ids); return redraw(); }
     if (b.dataset.rmph) { st.photos = st.photos.filter(x => x !== b.dataset.rmph); return redraw(); }
     if (b.dataset.iss !== undefined) { st.issue = b.dataset.iss === '1'; if (!st.issue) st.issues = []; return redraw(); }
+    if (b.dataset.sg !== undefined) { const x = b.dataset.sg, i = st.sugg.indexOf(x); if (i >= 0) st.sugg.splice(i, 1); else st.sugg.push(x); return redraw(); }
+    if (b.dataset.sgmore !== undefined) { st.moreSg = true; return redraw(); }
     if (b.dataset.is) { const i = st.issues.indexOf(b.dataset.is); if (i >= 0) st.issues.splice(i, 1); else st.issues.push(b.dataset.is); return redraw(); }
   });
   el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'srName') { e.preventDefault(); $s('[data-addname]').click(); } });
@@ -117,16 +148,17 @@ function openSimpleReport(pid) {
     keep();
     const picked = Object.keys(st.tasks);
     if (st.weather < 0) { toast('Chọn thời tiết hôm nay'); return $s('[data-w]').scrollIntoView({ block: 'center' }); }
-    if (!picked.length && !st.extra.trim() && !st.photos.length && !confirm('Chưa chọn việc nào, chưa chụp ảnh. Vẫn gửi báo cáo?')) return;
+    if (!picked.length && !st.sugg.length && !st.extra.trim() && !st.photos.length && !confirm('Chưa chọn việc nào, chưa chụp ảnh. Vẫn gửi báo cáo?')) return;
     if (st.issue === null) st.issue = false;
     // Nội dung nhật ký tự viết từ các việc đã chọn
     const lines = picked.map(id => { const t = S.tasks.find(x => x.id === id); return t ? `• ${t.name}${st.tasks[id] === 'done' ? ' — XONG' : ''}` : ''; }).filter(Boolean);
+    if (st.sugg.length) lines.push(st.sugg.join(', '));
     if (st.extra.trim()) lines.push(st.extra.trim());
     const by = myName(), allPh = [...st.photos, ...Object.values(st.taskPh).flat().filter(x => !st.photos.includes(x))];
     const data = {
       projectId: pid, date: td, weather: WEATHER[st.weather], workers: st.workers, supervisor: by,
       content: lines.join('\n') || '(Không ghi nội dung)', issue: st.issue ? [st.issues.join(', '), st.note.trim()].filter(Boolean).join(' – ') : '',
-      photos: allPh, simple: { by, at: new Date().toISOString(), tasks: st.tasks, attend: st.attend, issues: st.issues, note: st.note.trim(), extra: st.extra.trim() },
+      photos: allPh, simple: { by, at: new Date().toISOString(), tasks: st.tasks, attend: st.attend, issues: st.issues, note: st.note.trim(), extra: st.extra.trim(), sugg: [...st.sugg] },
     };
     if (old) { (old.photos || []).filter(x => !allPh.includes(x)).forEach(x => DB.del('photos', x)); Object.assign(old, data); }
     else S.logs.push({ id: uid(), ...data });

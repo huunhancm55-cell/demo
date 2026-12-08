@@ -755,3 +755,5 @@ div.fin-w { cursor: default; }
 .ds-strip { display: inline-block; margin-top: 4px; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--blue-soft); color: var(--blue); font: inherit; font-size: 12.5px; cursor: pointer; text-align: left; }
 .ds-tv { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; cursor: zoom-in; }
 .wr-dst { display: flex; gap: 6px; margin: 4px 0 6px; } .wr-dst img { width: 110px; height: 80px; object-fit: cover; border-radius: 6px; }
+
+.sr-chip.more { border-style: dashed; }
