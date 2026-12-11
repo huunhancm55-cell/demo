@@ -421,11 +421,14 @@ const Sync = (() => {
       return '';
     } catch (err) { return errMsg(err); }
   }
+  // Tên đăng nhập không có @ (VD "admin") → email nội bộ <tên>@huunhan.example.com (tên miền dành riêng, không ai nhận thư được)
+  const LOGIN_DOMAIN = 'huunhan.example.com';
+  const loginId = v => { v = String(v || '').trim(); return v && !v.includes('@') ? v.toLowerCase() + '@' + LOGIN_DOMAIN : v; };
   async function login(email, password) {
     if (!sb) { await connect(); if (!sb) return lastError || 'Không kết nối được máy chủ'; }
     try {
-      const { data, error } = await sb.auth.signInWithPassword({ email: String(email).trim(), password });
-      if (error) return /invalid/i.test(error.message) ? 'Sai email hoặc mật khẩu' : /confirm/i.test(error.message) ? 'Email chưa được xác nhận — mở hộp thư để bấm link xác nhận' : errMsg(error);
+      const { data, error } = await sb.auth.signInWithPassword({ email: loginId(email), password });
+      if (error) return /invalid/i.test(error.message) ? 'Sai email / tên đăng nhập hoặc mật khẩu' : /confirm/i.test(error.message) ? 'Email chưa được xác nhận — mở hộp thư để bấm link xác nhận' : errMsg(error);
       setUser(data.user); return '';
     } catch (err) { return errMsg(err); }
   }
@@ -467,7 +470,7 @@ const Sync = (() => {
     if (!user) return `<div class="card">${head}
       <p class="small muted mb">Đăng nhập cùng một tài khoản trên điện thoại và máy tính để dùng chung dữ liệu. Dữ liệu đang có trên máy này sẽ được gộp vào dữ liệu chung.</p>
       <form id="sbLogin" class="fields">
-        <div class="full"><label for="sbEmail">Email</label><input id="sbEmail" type="email" autocomplete="username" autocapitalize="off" required></div>
+        <div class="full"><label for="sbEmail">Email hoặc tên đăng nhập</label><input id="sbEmail" type="text" inputmode="email" autocomplete="username" autocapitalize="off" required></div>
         <div class="full"><label for="sbPass">Mật khẩu</label><input id="sbPass" type="password" autocomplete="current-password" required></div>
         <div class="full btns"><button class="btn primary" type="submit">Đăng nhập</button>${c.override ? `<button class="btn" type="button" data-act="sbResetCfg">Đổi máy chủ</button>` : ''}</div>
       </form></div>`;
@@ -504,7 +507,7 @@ const Sync = (() => {
     const btn = $('button[type=submit]', e.target);
     btn.disabled = true;
     try {
-      const { data, error } = await sb.auth.signInWithPassword({ email: $('#sbEmail').value.trim(), password: $('#sbPass').value });
+      const { data, error } = await sb.auth.signInWithPassword({ email: loginId($('#sbEmail').value), password: $('#sbPass').value });
       if (error) toast(/invalid/i.test(error.message) ? 'Sai email hoặc mật khẩu' : errMsg(error));
       else { setUser(data.user); toast('Đã đăng nhập — đang đồng bộ'); }
     } catch (err) { toast(errMsg(err)); }
