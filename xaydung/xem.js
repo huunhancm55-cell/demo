@@ -43,12 +43,18 @@
       : s.st === 'due' ? badge(['Đến hạn', 'orange']) : s.st === 'manual' ? badge(['Theo thỏa thuận', '']) : badge(['Sắp tới', '']);
     const note = s => s.st === 'due' ? (s.when ? `Đã xong “${esc(s.when)}”${s.date ? ' ngày ' + fdate(s.date) : ''}` : 'Đến hạn thanh toán')
       : s.st === 'wait' && s.when ? `Khi xong “${esc(s.when)}”${s.exp ? ` · dự kiến ${fdate(s.exp)}` : ''}` : '';
+    const row = s => `<div class="row xv-pay" style="gap:10px"><div class="grow" style="min-width:0"><div><b>${esc(s.n)}</b>${s.pct ? ` · ${s.pct}%` : ''}${s.t ? ` · ${esc(s.t)}` : ''}</div>${note(s) ? `<div class="small muted">${note(s)}</div>` : ''}</div>
+        <div style="text-align:right"><b class="num">${vnd(s.amt)}</b><div class="mt">${line(s)}</div></div></div>`;
+    // Gọn: chỉ đợt đến hạn (nếu có) hoặc đợt kế tiếp; bấm để xem đủ
+    const dueL = P.stages.filter(s => s.st === 'due'), nx = dueL.length ? dueL : P.stages.filter(s => s.st !== 'paid').slice(0, 1);
+    const pct = P.value ? Math.min(100, Math.round(paid / P.value * 100)) : 0;
     return `<h2>Thanh toán theo hợp đồng</h2><div class="card">
-      <div class="xv-kv"><div><small>Giá trị hợp đồng${P.no ? ' ' + esc(P.no) : ''}</small><b>${vnd(P.value)}</b></div><div><small>Đã thanh toán</small><b>${vnd(paid)}</b></div><div><small>Còn lại</small><b>${vnd(Math.max(0, P.value - paid))}</b></div></div>
-      ${due ? `<div class="xv-due small mt">Đến hạn thanh toán: <b>${vnd(due)}</b></div>` : ''}
-      ${P.stages.map(s => `<div class="row xv-pay" style="gap:10px"><div class="grow" style="min-width:0"><div><b>${esc(s.n)}</b>${s.pct ? ` · ${s.pct}%` : ''}${s.t ? ` · ${esc(s.t)}` : ''}</div>${note(s) ? `<div class="small muted">${note(s)}</div>` : ''}</div>
-        <div style="text-align:right"><b class="num">${vnd(s.amt)}</b><div class="mt">${line(s)}</div></div></div>`).join('')}
-      ${P.chg ? `<div class="row between small xv-pay"><span>Phát sinh đã duyệt (ngoài hợp đồng)</span><b>${P.chg > 0 ? '+' : ''}${vnd(P.chg)}</b></div>${P.chgDue ? `<div class="small muted">Trong đó chưa thanh toán: ${vnd(P.chgDue)}</div>` : ''}` : ''}</div>`;
+      <div class="row between wrap small" style="gap:6px"><span>Đã thanh toán <b>${vnd(paid)}</b> / ${vnd(P.value)}</span><span>Còn lại <b>${vnd(Math.max(0, P.value - paid))}</b></span></div>
+      <div class="bar xv-bar"><i class="ok" style="width:${pct}%"></i></div>
+      ${nx.length ? `<div class="small muted mt">${dueL.length ? 'Đến hạn thanh toán' : 'Đợt tiếp theo'}</div>${nx.map(row).join('')}` : '<p class="small mt">✓ Đã thanh toán đủ các đợt theo hợp đồng.</p>'}
+      <div class="xv-rest" hidden><div class="small muted mt">Tất cả các đợt · Hợp đồng${P.no ? ' ' + esc(P.no) : ''} ${vnd(P.value)}</div>${P.stages.map(row).join('')}
+      ${P.chg ? `<div class="row between small xv-pay"><span>Phát sinh đã duyệt (ngoài hợp đồng)</span><b>${P.chg > 0 ? '+' : ''}${vnd(P.chg)}</b></div>${P.chgDue ? `<div class="small muted">Trong đó chưa thanh toán: ${vnd(P.chgDue)}</div>` : ''}` : ''}</div>
+      ${more(`Xem đủ ${P.stages.length} đợt thanh toán`)}</div>`;
   }
   function render(d) {
     const s = d.stats, p = d.project, w = d.week || {};
@@ -73,7 +79,6 @@
       ${plan && w.from ? `<h2>Tuần này (${ddmm(w.from)} – ${ddmm(w.to)})</h2><div class="card">
         ${w.done.length ? `<div class="bold small">Đã xong</div><ul class="small">${w.done.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : '<p class="small muted">Chưa có mốc nào hoàn thành trong tuần.</p>'}
         ${w.next.length ? `<div class="bold small mt">Sắp làm</div><ul class="small">${w.next.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}</div>` : ''}
-      ${payHTML(d)}
       ${(() => { const dsIds = new Set(ds.flatMap(o => o.items.map(i => i.ph))), ph = d.photos.filter(id => id !== p.cover && !dsIds.has(id)); return ph.length ? `<h2>Hình ảnh mới nhất</h2>${thumbs(ph.slice(0, 3), 'xv-gal')}${ph.length > 3 ? `<div class="xv-rest" hidden>${thumbs(ph.slice(3), 'xv-gal')}</div>${more(`Xem toàn bộ ${ph.length} ảnh`)}` : ''}` : ''; })()}
       ${plan ? '<h2>Các giai đoạn thi công</h2>' : ''}
       ${groups.map(g => {
@@ -87,6 +92,7 @@
       ${(d.todo ? (d.materials || []).filter(m => m.st === 'chosen') : d.materials || []).length ? `<h2>Vật liệu, thiết bị đã chốt</h2><div class="card">${(d.todo ? d.materials.filter(m => m.st === 'chosen') : d.materials).map(m => `<div class="row xv-mat" style="gap:10px;padding:6px 0">${m.ph && m.ph[0] ? `<img loading="lazy" src="${img(m.ph[0])}" alt="" data-full class="xv-mph">` : ''}<div class="grow" style="min-width:0"><div class="small muted">${esc(m.area)}</div><b>${esc(m.name)}</b><div class="small muted">${esc([m.brand, m.spec].filter(Boolean).join(' · '))}</div></div>${m.st === 'chosen' ? badge([`Đã chốt ${ddmm(m.date)}`, 'green']) : badge(['Chờ chốt', 'orange'])}</div>`).join('')}</div>` : ''}
       ${d.changes.length ? `<h2>Thay đổi / phát sinh</h2><div class="card">${d.changes.map(c => `<div class="row between small" style="padding:4px 0"><span><b>${esc(c.no)}</b> ${esc(c.title)}${c.days ? ` · ${c.days > 0 ? '+' : ''}${c.days} ngày` : ''}</span>${badge([esc(c.status), /duyệt$/.test(c.status) && !/Chờ|Không/.test(c.status) ? 'green' : /Chờ/.test(c.status) ? 'orange' : ''])}</div>`).join('')}</div>` : ''}
       ${d.logs.length ? `<h2>Nhật ký công trường</h2><div class="card">${d.logs.map((l, i) => `${i === 3 ? '<div class="xv-rest" hidden>' : ''}<div class="xv-log"><div class="small"><b>${fdate(l.date)}</b>${l.weather ? ` · ${esc(l.weather)}` : ''}${l.workers ? ` · ${l.workers} người` : ''}</div><div class="xv-pre small mt">${esc(l.content)}</div>${thumbs(l.ph)}</div>`).join('')}${d.logs.length > 3 ? `</div>${more(`Xem toàn bộ nhật ký (${d.logs.length} ngày)`)}` : ''}</div>` : ''}
+      ${payHTML(d)}
       ${/^[a-z0-9]{10,40}$/.test(d.mau || '') ? `<a class="card xv-mau" href="mau.html#${d.mau}${alt ? '&s=' + encodeURIComponent(alt) : ''}"><b>🏠 Xem các công trình mẫu ${esc(d.company.name || '')} đã thiết kế</b><span class="small muted">Ảnh phối cảnh, quy mô, phong cách để tham khảo thêm</span></a>` : ''}
       <p class="xv-foot">Cập nhật lúc ${new Date(d.updated).toLocaleString('vi-VN')}<br>Trang chỉ để xem, do ${esc(d.company.name || 'nhà thầu')} gửi.</p>`;
   }
