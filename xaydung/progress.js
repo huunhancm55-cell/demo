@@ -259,10 +259,53 @@ function matHistory(m) {
 const MAT_LEAD = [[/gạch|ốp|lát/i, /ốp|lát/i, 7], [/sơn|bả/i, /sơn|bả/i, 3], [/thiết bị vệ sinh|tbvs|lavabo|bồn cầu|vòi sen/i, /thiết bị|vệ sinh/i, 7], [/cửa|nhôm|kính/i, /cửa/i, 14], [/đá|granite|cầu thang/i, /ốp đá|lát đá|đá cầu thang|granite/i, 10], [/trần|thạch cao/i, /trần|thạch cao/i, 5], [/đèn|công tắc|ổ cắm/i, /đèn|thiết bị điện/i, 5], [/ngói/i, /lợp|ngói/i, 7]];
 function matDue(m) {
   if (m.due) return { date: m.due, auto: false };
+  // Mục tạo từ gợi ý: bám theo đúng mốc tiến độ đã gợi ý (kế hoạch dời thì hạn dời theo)
+  if (m.sugTask) { const t = (S.tasks || []).find(x => x.id === m.sugTask); if (t && !t.done && t.start) return { date: addDays(t.start, -(+m.sugLead || 7)), auto: true, task: t.name, lead: +m.sugLead || 7 }; }
   const s = `${m.area || ''} ${m.name || ''}`, r = MAT_LEAD.find(x => x[0].test(s));
   if (!r) return null;
   const t = tasksOf(m.projectId).filter(t => !t.done && r[1].test(`${t.group || ''} ${t.name || ''}`)).sort((a, b) => String(a.start).localeCompare(String(b.start)))[0];
   return t && t.start ? { date: addDays(t.start, -r[2]), auto: true, task: t.name, lead: r[2] } : null;
+}
+// Gợi ý vật liệu chủ nhà cần chốt theo các mốc tiến độ chưa làm: [chữ ở tên mốc, danh mục (phần còn lại của tên mốc = tầng), số ngày đặt hàng]
+// [chữ ở tên mốc, danh mục [tên, chữ nhận ra vật liệu đã có]] (phần còn lại của tên mốc = tầng), số ngày đặt hàng]
+const MAT_SUG = [[/ốp lát/i, [['Gạch lát nền', /lát nền|gạch nền/], ['Gạch ốp vệ sinh', /ốp (tường )?(vệ sinh|wc|toilet)|gạch ốp/]], 7], [/trần thạch cao/i, [['Mẫu trần thạch cao', /trần/]], 5], [/sơn nước/i, [['Màu sơn nội thất', /sơn (nội|trong)|màu sơn(?! ngoại)/]], 3],
+  [/sơn ngoại thất|sơn mặt tiền/i, [['Màu sơn ngoại thất', /sơn ngoại|sơn mặt tiền/]], 3], [/cửa/i, [['Cửa đi, cửa sổ (chất liệu, màu)', /cửa/]], 14], [/granite|ốp đá|đá cầu thang/i, [['Đá granite cầu thang, bậc tam cấp', /đá|granite/]], 10],
+  [/lan can/i, [['Lan can cầu thang, ban công', /lan can/]], 10], [/thiết bị (điện nước|vệ sinh)|lắp thiết bị/i, [['Thiết bị vệ sinh (bồn cầu, lavabo, sen)', /thiết bị vệ sinh|tbvs|bồn cầu|lavabo/], ['Đèn, công tắc, ổ cắm', /đèn|công tắc|ổ cắm/]], 7], [/ngói/i, [['Ngói lợp mái', /ngói/]], 7]];
+const LV_RE = /tầng|lầu|tum|trệt|sân thượng/i;
+const MAT_TBD = 'Chờ chọn mẫu';
+const matKey = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+function matSuggest(pid) {
+  const p = proj(pid) || {}, off = new Set(p.matSugOff || []);
+  const have = (S.materials || []).filter(m => m.projectId === pid && m.status !== 'replaced').map(m => matKey(m.area + ' ' + m.name));
+  // Đã có vật liệu cùng loại: cùng tầng, hoặc vật liệu đó không ghi tầng (dùng chung cả nhà)
+  const covered = (re, lvl) => have.some(h => re.test(h) && (!lvl || h.includes(matKey(lvl)) || !LV_RE.test(h)));
+  const out = [], seen = new Set();
+  for (const t of tasksOf(pid).filter(t => !t.done && t.start).sort((a, b) => a.start.localeCompare(b.start))) {
+    for (const [re, items, lead] of MAT_SUG) {
+      if (!re.test(t.name || '')) continue;
+      const lv = String(t.name).replace(re, '').replace(/^[\s,–-]+|[\s,–-]+$/g, ''), lvl = LV_RE.test(lv) ? lv : '';
+      for (const [nm, alias] of items) {
+        const area = `${nm} ${lvl}`.trim(), k = matKey(area);
+        if (seen.has(k) || off.has(k) || covered(alias, lvl)) continue;
+        seen.add(k); out.push({ area, key: k, task: t, lead, due: addDays(t.start, -lead) });
+      }
+    }
+  }
+  return out.sort((a, b) => a.due.localeCompare(b.due));
+}
+function matSugHTML(pid) {
+  const L = matSuggest(pid);
+  if (!L.length) return '';
+  const td = today(), soon = addDays(td, 30), near = L.filter(x => x.due <= soon);
+  const row = x => `<div class="row mat-sug" style="gap:8px;padding:6px 0"><div class="grow" style="min-width:0"><b>${esc(x.area)}</b><div class="small ${x.due < td ? 'neg' : x.due <= addDays(td, 7) ? 'warn' : 'muted'}">${x.due < td ? '⚠ đã qua hạn chốt' : 'cần chốt trước'} ${fdate(x.due)} · cho “${esc(x.task.name)}” bắt đầu ${ddmm(x.task.start)}</div></div>
+    <button class="btn sm" type="button" data-sgadd="${esc(x.key)}">+ Thêm</button><button class="linkbtn" type="button" data-sgoff="${esc(x.key)}" aria-label="Bỏ gợi ý ${esc(x.area)}">Bỏ</button></div>`;
+  return `<div class="card mb mat-sugs"><div class="row between wrap" style="gap:6px"><b>💡 Gợi ý cần chủ nhà chốt theo tiến độ</b>${near.length ? `<button class="btn sm primary" type="button" id="sgAll">+ Thêm ${near.length} mục 30 ngày tới</button>` : ''}</div>
+    <p class="small muted">Theo các mốc chưa làm; hạn chốt = ngày bắt đầu mốc trừ thời gian đặt hàng. Thêm vào thì mục hiện ở “Việc cần chốt” trên link chủ nhà, hạn tự dời theo kế hoạch.</p>
+    ${L.slice(0, 5).map(row).join('')}${L.length > 5 ? `<details><summary class="small">Xem thêm ${L.length - 5} gợi ý</summary>${L.slice(5).map(row).join('')}</details>` : ''}</div>`;
+}
+function matFromSug(pid, x) {
+  const m = { id: uid(), projectId: pid, area: x.area, name: MAT_TBD, brand: '', spec: '', supplier: '', unit: '', price: 0, photos: [], status: 'waiting', chosenDate: '', chosenBy: '', note: '', due: '', sugTask: x.task.id, sugLead: x.lead };
+  S.materials.push(m); return m;
 }
 const matDueText = m => { const d = m.status === 'waiting' && matDue(m); return d ? ` · ${d.date < today() ? '⚠ quá hạn chốt' : 'cần chốt trước'} ${fdate(d.date)}${d.auto ? ' (tự tính)' : ''}` : ''; };
 function materialsHTML(pid, list, withPrice) {
@@ -1080,6 +1123,7 @@ function openProgress(pid) {
         <div class="stat"><div class="k">Chờ chủ nhà chốt</div><div class="v ${cnt('waiting') ? 'warn' : ''}">${cnt('waiting')}</div></div>
         <div class="stat"><div class="k">Đang đề xuất</div><div class="v">${cnt('proposed')}</div></div></div>
       <p class="small muted mb">Ghi lại vật liệu, thiết bị đã chốt (mẫu gạch, màu sơn, thiết bị vệ sinh…) kèm ảnh mẫu, ngày và người chốt. Đổi vật liệu sau khi chốt thì bản cũ được giữ trong lịch sử. Chủ nhà xem được danh sách này qua link tiến độ (không hiện giá).</p>
+      ${matSugHTML(pid)}
       <div class="chips">${[['all', 'Tất cả'], ['waiting', 'Chờ chốt'], ['chosen', 'Đã chốt'], ['proposed', 'Đề xuất']].map(([k, v]) => `<button class="chip ${matFilter === k ? 'on' : ''}" type="button" data-mf="${k}">${v}</button>`).join('')}</div>
       ${show.length ? areas.map(a => `<div class="mat-area">${esc(a)}</div>${show.filter(m => (m.area || 'Khác') === a).map(m => {
         const hist = matHistory(m);
@@ -1092,6 +1136,10 @@ function openProgress(pid) {
     hydratePhotos($p('#pgBody'));
     $p('#pgFoot').innerHTML = `<button class="btn" type="button" id="mtPrint">🖨 In bảng chốt</button><button class="btn primary" type="button" id="mtAdd">+ Thêm vật liệu</button>`;
     $p('#mtAdd').onclick = () => drawMaterial(null);
+    const sugs = () => matSuggest(pid);
+    $p('#pgBody').querySelectorAll('[data-sgadd]').forEach(b => { b.onclick = e => { e.stopPropagation(); const x = sugs().find(s => s.key === b.dataset.sgadd); if (!x) return; matFromSug(pid, x); commit(); toast(`Đã thêm “${x.area}” – chờ chủ nhà chốt`); draw(); }; });
+    $p('#pgBody').querySelectorAll('[data-sgoff]').forEach(b => { b.onclick = e => { e.stopPropagation(); const p = proj(pid); p.matSugOff = [...new Set([...(p.matSugOff || []), b.dataset.sgoff])]; commit(); draw(); }; });
+    if ($p('#sgAll')) $p('#sgAll').onclick = () => { const L = sugs().filter(x => x.due <= addDays(today(), 30)); L.forEach(x => matFromSug(pid, x)); commit(); toast(`Đã thêm ${L.length} mục chờ chủ nhà chốt`); draw(); };
     $p('#mtPrint').onclick = async () => {
       const list = cur.filter(m => m.status === 'chosen' || m.status === 'waiting');
       if (!list.length) return toast('Chưa có vật liệu đã chốt / chờ chốt để in');
@@ -1103,6 +1151,7 @@ function openProgress(pid) {
   const chooseMat = id => {
     const m = S.materials.find(x => x.id === id);
     if (!m) return;
+    if (m.name === MAT_TBD) { toast('Ghi tên / mã mẫu chủ nhà chọn rồi chọn trạng thái “Đã chốt”'); return drawMaterial(id); }
     const who = prompt('Người chốt (VD: chủ nhà, anh Minh):', m.chosenBy || proj(pid).client || 'Chủ nhà');
     if (who === null) return;
     Object.assign(m, { status: 'chosen', chosenDate: today(), chosenBy: who.trim() });
@@ -1116,7 +1165,7 @@ function openProgress(pid) {
     $p('#pgBody').innerHTML = `${base ? `<div class="card mb due-card small">Đổi vật liệu cho <b>${esc(base.area || '')}</b>: thay “${esc(base.name)}” (đã chốt ${fdate(base.chosenDate)}). Bản cũ được giữ trong lịch sử.</div>` : ''}
       <div class="fields">
         <div class="full"><label for="mtArea">Vị trí / hạng mục</label><input id="mtArea" list="mtAreas" value="${esc(m.area)}" placeholder="VD: Gạch lát nền tầng 1"><datalist id="mtAreas">${[...areas, 'Gạch lát nền', 'Gạch ốp vệ sinh', 'Sơn nội thất', 'Sơn ngoại thất', 'Thiết bị vệ sinh', 'Đá cầu thang', 'Cửa', 'Đèn', 'Trần thạch cao'].map(a => `<option value="${esc(a)}">`).join('')}</datalist></div>
-        <div class="full"><label for="mtName">Tên / mã vật liệu</label><input id="mtName" value="${esc(m.name)}" placeholder="VD: Gạch Viglacera ECO-6012 60×60"></div>
+        <div class="full"><label for="mtName">Tên / mã vật liệu</label><input id="mtName" value="${esc(m.name === MAT_TBD ? '' : m.name)}" placeholder="VD: Gạch Viglacera ECO-6012 60×60"></div>
         <div><label for="mtBrand">Thương hiệu</label><input id="mtBrand" value="${esc(m.brand)}"></div>
         <div><label for="mtSpec">Màu / quy cách</label><input id="mtSpec" value="${esc(m.spec)}" placeholder="VD: xám nhạt, men mờ"></div>
         <div><label for="mtSup">Nhà cung cấp</label><input id="mtSup" value="${esc(m.supplier)}"></div>
@@ -1150,6 +1199,7 @@ function openProgress(pid) {
     };
     $p('#mtSave').onclick = () => {
       Object.assign(m, { area: $p('#mtArea').value.trim(), name: $p('#mtName').value.trim(), brand: $p('#mtBrand').value.trim(), spec: $p('#mtSpec').value.trim(), supplier: $p('#mtSup').value.trim(), price: num($p('#mtPrice').value), unit: $p('#mtUnit').value.trim(), status: $p('#mtSt').value, chosenDate: $p('#mtDate').value, chosenBy: $p('#mtBy').value.trim(), due: $p('#mtDue').value, note: $p('#mtNote').value.trim() });
+      if (!m.name && m.status === 'waiting') m.name = MAT_TBD;
       if (!m.name) { toast('Nhập tên / mã vật liệu'); return $p('#mtName').focus(); }
       if (m.status === 'chosen' && !m.chosenDate) m.chosenDate = today();
       (orig ? orig.photos || [] : []).filter(ph => !m.photos.includes(ph)).forEach(ph => DB.del('photos', ph));
