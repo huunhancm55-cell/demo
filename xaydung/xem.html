@@ -36,6 +36,9 @@
   .xv-gal { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
   .xv-gal img { width: 100%; height: auto; aspect-ratio: 1; }
   .xv-rest > .xv-gal { margin-top: 6px; } .xv-rest > .xv-log:first-child { border-top: 1px solid var(--line); } .xv-more { display: block; width: 100%; margin-top: 10px; }
+  .xv-ic { width: 44px; height: 44px; flex: none; display: grid; place-items: center; font-size: 22px; background: var(--gray-soft); border-radius: 8px; }
+  .xv-todo .xv-mat + .xv-mat, .xv-pay { border-top: 1px solid var(--line); } .xv-pay { padding: 8px 0; }
+  .xv-due { background: var(--warm-soft); color: var(--warm); padding: 8px 10px; border-radius: 8px; margin-bottom: 4px; }
   .xv-log { padding: 10px 0; border-top: 1px solid var(--line); } .xv-log:first-child { border-top: 0; }
   .xv-pre { white-space: pre-wrap; }
   .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; margin-top: 5px; background: var(--line); }
