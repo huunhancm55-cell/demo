@@ -254,6 +254,17 @@ function matHistory(m) {
   while (r && r.replaces && out.length < 20) { r = S.materials.find(x => x.id === r.replaces); if (r) out.push(r); }
   return out;
 }
+// Hạn chốt: ô "Cần chốt trước" do chủ thầu nhập; trống thì gợi ý = ngày bắt đầu mốc tiến độ dùng vật liệu đó – số ngày đặt hàng
+// [chữ ở vị trí / tên vật liệu, chữ ở mốc tiến độ, số ngày đặt hàng]
+const MAT_LEAD = [[/gạch|ốp|lát/i, /ốp|lát/i, 7], [/sơn|bả/i, /sơn|bả/i, 3], [/thiết bị vệ sinh|tbvs|lavabo|bồn cầu|vòi sen/i, /thiết bị|vệ sinh/i, 7], [/cửa|nhôm|kính/i, /cửa/i, 14], [/đá|granite|cầu thang/i, /ốp đá|lát đá|đá cầu thang|granite/i, 10], [/trần|thạch cao/i, /trần|thạch cao/i, 5], [/đèn|công tắc|ổ cắm/i, /đèn|thiết bị điện/i, 5], [/ngói/i, /lợp|ngói/i, 7]];
+function matDue(m) {
+  if (m.due) return { date: m.due, auto: false };
+  const s = `${m.area || ''} ${m.name || ''}`, r = MAT_LEAD.find(x => x[0].test(s));
+  if (!r) return null;
+  const t = tasksOf(m.projectId).filter(t => !t.done && r[1].test(`${t.group || ''} ${t.name || ''}`)).sort((a, b) => String(a.start).localeCompare(String(b.start)))[0];
+  return t && t.start ? { date: addDays(t.start, -r[2]), auto: true, task: t.name, lead: r[2] } : null;
+}
+const matDueText = m => { const d = m.status === 'waiting' && matDue(m); return d ? ` · ${d.date < today() ? '⚠ quá hạn chốt' : 'cần chốt trước'} ${fdate(d.date)}${d.auto ? ' (tự tính)' : ''}` : ''; };
 function materialsHTML(pid, list, withPrice) {
   const p = proj(pid) || {}, s = S.settings;
   const th = x => `<th bgcolor="#eeeeee" style="background-color:#eeeeee">${x}</th>`;
@@ -1028,7 +1039,8 @@ function openProgress(pid) {
     const p = proj(pid), r = weekReport(pid, repWeek), link = shareLink(p), signed = window.Sync && Sync.signedIn();
     const thisWeek = weekStartOf(today());
     $p('#pgBody').innerHTML = tabsHTML() + (crew ? '' : `<div class="card mb share-card"><div class="row between wrap" style="gap:8px"><b>🔗 Link xem tiến độ cho chủ nhà</b>${link ? '<span class="badge green">Đang bật</span>' : ''}</div>
-        <p class="small muted mt">Chủ nhà mở link trên điện thoại để xem % hoàn thành, các mốc, nghiệm thu, nhật ký và ảnh công trình. <b>Không hiện số tiền.</b> Link tự cập nhật khi có thay đổi.</p>
+        <p class="small muted mt">Chủ nhà mở link trên điện thoại để xem % hoàn thành, các mốc, nghiệm thu, nhật ký và ảnh công trình. ${p.sharePay ? '<b>Có hiện lịch thanh toán theo hợp đồng</b> (không bao giờ hiện giá vốn, lãi, lương thợ).' : '<b>Không hiện số tiền.</b>'} Link tự cập nhật khi có thay đổi.</p>
+        <label class="row small mt" style="gap:8px;align-items:flex-start"><input type="checkbox" id="shPay"${p.sharePay ? ' checked' : ''} style="margin-top:3px"><span>Hiện <b>đợt thanh toán</b> cho chủ nhà: số tiền từng đợt theo hợp đồng, đã thanh toán, đến hạn, còn lại${paySrc(pid) ? '' : ' <span class="warn">(dự án chưa có lịch thanh toán — lập ở tab Kế hoạch)</span>'}</span></label>
         ${!signed ? '<p class="small warn mt">Cần đăng nhập đồng bộ trong Cài đặt để tạo link.</p>'
           : link ? `<div class="row mt" style="gap:6px"><input id="shLink" readonly value="${esc(link)}" aria-label="Link cho chủ nhà" class="grow"><button class="btn sm" type="button" id="shCopy">Sao chép</button></div>
             <div class="btns mt"><a class="btn sm" href="${esc(link)}" target="_blank" rel="noopener">Mở xem thử</a><button class="btn sm" type="button" id="shNow">⟳ Cập nhật ngay</button><button class="btn sm danger" type="button" id="shOff">Tắt link</button></div>
@@ -1053,6 +1065,7 @@ function openProgress(pid) {
     if ($p('#shNow')) $p('#shNow').onclick = e => run(e.target, () => Share.publish(pid, true), 'Đã cập nhật link');
     if ($p('#shOff')) $p('#shOff').onclick = e => { if (confirm('Tắt link? Chủ nhà sẽ không mở được link này nữa.')) run(e.target, () => Share.disable(pid), 'Đã tắt link'); };
     if ($p('#shCopy')) $p('#shCopy').onclick = () => copy(link, 'Đã sao chép link');
+    if ($p('#shPay')) $p('#shPay').onchange = e => { if (e.target.checked) p.sharePay = true; else delete p.sharePay; commit(); draw(); toast(e.target.checked ? 'Link sẽ hiện lịch thanh toán' : 'Đã ẩn lịch thanh toán khỏi link'); };
   };
 
   // ---- Sổ vật liệu đã chốt ----
@@ -1073,7 +1086,7 @@ function openProgress(pid) {
         return `<div class="mat-row tap mat-${m.status}" data-mat="${m.id}">${(m.photos || [])[0] ? `<img class="mat-ph" data-ph="${m.photos[0]}" alt="">` : '<span class="mat-ph none">🎨</span>'}
           <div class="grow" style="min-width:0"><div class="pg-nm"><b>${esc(m.name || '(chưa có tên)')}</b></div>
             <div class="small muted">${esc([m.brand, m.spec].filter(Boolean).join(' · '))}</div>
-            <div class="small ${m.status === 'chosen' ? 'pos' : m.status === 'waiting' ? 'warn' : 'muted'}">${m.status === 'chosen' ? `✓ Chốt ${fdate(m.chosenDate)}${m.chosenBy ? ' · ' + esc(m.chosenBy) : ''}` : MAT_STATUS[m.status][0]}${hist.length ? ` · đổi ${hist.length} lần` : ''}</div></div>
+            <div class="small ${m.status === 'chosen' ? 'pos' : m.status === 'waiting' ? 'warn' : 'muted'}">${m.status === 'chosen' ? `✓ Chốt ${fdate(m.chosenDate)}${m.chosenBy ? ' · ' + esc(m.chosenBy) : ''}` : MAT_STATUS[m.status][0] + matDueText(m)}${hist.length ? ` · đổi ${hist.length} lần` : ''}</div></div>
           ${m.status !== 'chosen' ? `<button class="btn sm primary" type="button" data-mchoose="${m.id}">Chốt</button>` : ''}</div>`;
       }).join('')}`).join('') : `<p class="muted">${cur.length ? 'Không có mục nào.' : 'Chưa có vật liệu nào. Bấm “+ Thêm vật liệu” để ghi mẫu đề xuất hoặc mẫu đã chốt.'}</p>`}`;
     hydratePhotos($p('#pgBody'));
@@ -1110,6 +1123,7 @@ function openProgress(pid) {
         <div><label for="mtPrice">Đơn giá (không hiện cho chủ nhà)</label><input id="mtPrice" data-money inputmode="numeric" class="right" value="${+m.price ? fmt(m.price) : ''}" placeholder="đ / ${esc(m.unit || 'đơn vị')}"></div>
         <div><label for="mtUnit">Đơn vị</label><input id="mtUnit" value="${esc(m.unit || '')}" placeholder="m², viên, bộ…"></div>
         <div><label for="mtSt">Trạng thái</label><select id="mtSt">${Object.entries(MAT_STATUS).filter(([k]) => k !== 'replaced' || m.status === 'replaced').map(([k, v]) => `<option value="${k}"${m.status === k ? ' selected' : ''}>${v[0]}</option>`).join('')}</select></div>
+        <div><label for="mtDue">Cần chốt trước</label><input type="date" id="mtDue" value="${esc(m.due || '')}">${(g => g ? `<div class="small muted mt">Để trống: tự tính ${fdate(g.date)} (bắt đầu “${esc(g.task)}” trừ ${g.lead} ngày đặt hàng)</div>` : '<div class="small muted mt">Hiện cho chủ nhà ở mục “Việc cần chốt”</div>')(matDue({ ...m, due: '' }))}</div>
         <div><label for="mtDate">Ngày chốt</label><input type="date" id="mtDate" value="${esc(m.chosenDate)}"></div>
         <div><label for="mtBy">Người chốt</label><input id="mtBy" value="${esc(m.chosenBy)}" placeholder="VD: Chủ nhà – anh Minh"></div>
         <div class="full"><label for="mtNote">Ghi chú</label><textarea id="mtNote" rows="2">${esc(m.note || '')}</textarea></div>
@@ -1135,7 +1149,7 @@ function openProgress(pid) {
       S.materials = S.materials.filter(x => x.id !== orig.id); commit(); toast('Đã xóa'); draw();
     };
     $p('#mtSave').onclick = () => {
-      Object.assign(m, { area: $p('#mtArea').value.trim(), name: $p('#mtName').value.trim(), brand: $p('#mtBrand').value.trim(), spec: $p('#mtSpec').value.trim(), supplier: $p('#mtSup').value.trim(), price: num($p('#mtPrice').value), unit: $p('#mtUnit').value.trim(), status: $p('#mtSt').value, chosenDate: $p('#mtDate').value, chosenBy: $p('#mtBy').value.trim(), note: $p('#mtNote').value.trim() });
+      Object.assign(m, { area: $p('#mtArea').value.trim(), name: $p('#mtName').value.trim(), brand: $p('#mtBrand').value.trim(), spec: $p('#mtSpec').value.trim(), supplier: $p('#mtSup').value.trim(), price: num($p('#mtPrice').value), unit: $p('#mtUnit').value.trim(), status: $p('#mtSt').value, chosenDate: $p('#mtDate').value, chosenBy: $p('#mtBy').value.trim(), due: $p('#mtDue').value, note: $p('#mtNote').value.trim() });
       if (!m.name) { toast('Nhập tên / mã vật liệu'); return $p('#mtName').focus(); }
       if (m.status === 'chosen' && !m.chosenDate) m.chosenDate = today();
       (orig ? orig.photos || [] : []).filter(ph => !m.photos.includes(ph)).forEach(ph => DB.del('photos', ph));

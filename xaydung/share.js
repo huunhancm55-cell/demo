@@ -114,7 +114,7 @@ function buildStage(pid) {
   const g = next.group || '';
   return { cur: /chuẩn bị/i.test(g) ? 4 : /bàn giao/i.test(g) ? 7 : /hoàn thiện|sơn|ốp|lát|chống thấm|cửa|thiết bị|trần/i.test(g) ? 6 : 5 };
 }
-// Bản chụp chỉ gồm tiến độ, nghiệm thu, nhật ký, ảnh — không có số tiền
+// Bản chụp gồm tiến độ, nghiệm thu, nhật ký, ảnh, việc cần chốt. Số tiền: chỉ lịch thanh toán theo hợp đồng khi chủ thầu bật (p.sharePay) — không giá vốn, lãi, lương
 function shareSnapshot(pid) {
   const p = proj(pid), list = tasksOf(pid), st = planStats(list), td = today(), s = S.settings;
   const logs = S.logs.filter(l => l.projectId === pid).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 40);
@@ -138,12 +138,33 @@ function shareSnapshot(pid) {
     // Vật liệu đã chốt / chờ chốt (không có giá, nhà cung cấp)
     materials: (S.materials || []).filter(m => m.projectId === pid && (m.status === 'chosen' || m.status === 'waiting')).map(m => ({ area: m.area || '', name: m.name, brand: m.brand || '', spec: m.spec || '', st: m.status, date: m.chosenDate || '', ph: ph((m.photos || []).slice(0, 1)) })),
     changes: (S.changes || []).filter(c => c.projectId === pid && c.status !== 'draft').map(c => ({ no: c.no, title: c.title || '', status: (CH_STATUS[c.status] || CH_STATUS.draft)[0], days: +c.days || 0, date: c.date })),
+    todo: shareTodo(pid, designs, ph),
+    ...(p.sharePay ? sharePay(pid) : {}),
     photos: [...new Set([...photos, ...designs.flatMap(d => d.items.map(i => i.ph))])],
     ...(designs.length ? { designs } : {}),
     ...((st2 => (st2 ? { steps: st2 } : {}))(buildSteps(pid))),
     // Link danh sách công trình mẫu (chỉ khi bật tính năng thử nghiệm và đã tạo link)
     ...(typeof portfolioOn === 'function' && portfolioOn() && S.settings.portfolio && S.settings.portfolio.on ? { mau: S.settings.portfolio.token } : {}),
   };
+}
+// Việc chủ nhà cần chốt: vật liệu chờ chốt (kèm hạn), phiếu phát sinh chờ duyệt, phương án thiết kế chờ chọn
+function shareTodo(pid, designs, ph) {
+  const mats = (S.materials || []).filter(m => m.projectId === pid && m.status === 'waiting').map(m => { const d = typeof matDue === 'function' ? matDue(m) : null; return { k: 'mat', area: m.area || '', name: m.name, sub: [m.brand, m.spec].filter(Boolean).join(' · '), due: d ? d.date : '', ph: ph((m.photos || []).slice(0, 1))[0] || '' }; });
+  const chg = (S.changes || []).filter(c => c.projectId === pid && c.status === 'sent').map(c => ({ k: 'chg', area: 'Phiếu phát sinh', name: `${c.no || ''} ${c.title || ''}`.trim(), sub: 'Xem và xác nhận để nhà thầu triển khai', due: '' }));
+  const ds = designs.some(o => o.chosen) ? [] : designs.map(o => ({ k: 'ds', area: 'Phương án thiết kế', name: o.name, sub: 'Xem ở mục Phương án thiết kế', due: '' }));
+  return [...mats, ...chg, ...ds].sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'));
+}
+// Lịch thanh toán theo hợp đồng (chỉ số tiền hợp đồng của chủ nhà)
+function sharePay(pid) {
+  const ps = typeof payStages === 'function' ? payStages(pid) : null;
+  if (!ps || !ps.stages.length) return {};
+  const cs = typeof changeSummary === 'function' ? changeSummary(pid) : null;
+  return { pay: {
+    value: Math.round(ps.value), no: ps.no || '',
+    stages: ps.stages.map(s => ({ n: s.cap, t: s.title || '', pct: s.pct, amt: Math.round(s.amount), st: s.state, date: s.paid ? s.paid.date : s.dueDate || '',
+      when: s.task ? s.task.name : s.link === 'sign' ? 'Ký hợp đồng' : String(s.link).startsWith('pct:') ? `Đạt ${s.link.slice(4)}% tiến độ` : '', exp: s.task && !s.task.done ? taskEnd(s.task) : '' })),
+    chg: cs ? Math.round(cs.approved) : 0, chgDue: cs ? Math.round(cs.unpaid.reduce((a, c) => a + changeTotal(c), 0)) : 0,
+  } };
 }
 // Ảnh gửi lên link: thu nhỏ còn cạnh dài 1280px
 async function shareImage(id) {

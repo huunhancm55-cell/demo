@@ -19,9 +19,37 @@
   const STEPS_FULL = [['Khảo sát & tư vấn', 'Khảo sát hiện trạng, trao đổi nhu cầu, công năng, ngân sách'], ['Báo giá & ký hợp đồng thiết kế', 'Phí thiết kế theo diện tích; thanh toán 30% khi ký'], ['Lên mặt bằng', 'Đo đạc, lên mặt bằng công năng, sửa đến khi chốt (7–10 ngày)'], ['Phối cảnh 3D', '3D mặt tiền, sửa 3 lần; thanh toán 40% khi duyệt (10–15 ngày)'], ['Hồ sơ thiết kế & xin phép', 'Kiến trúc, kết cấu, điện nước; nộp hồ sơ xin phép; thanh toán 30% khi bàn giao (15–20 ngày)'], ['Lập dự toán & báo giá thi công', '3 gói: Trọn gói / Thô + nhân công hoàn thiện / Nhân công; ký thi công trong 6 tháng được trừ 50% / 30% phí thiết kế'], ['Ký hợp đồng thi công', 'Giá chốt theo dự toán, thanh toán theo từng mốc tiến độ'], ...STEPS.slice(3)];
   // Nút mở / thu gọn phần còn lại (.xv-rest đứng ngay trước nút)
   const more = t => `<button type="button" class="btn sm xv-more" data-more="${esc(t)}">${esc(t)} ▾</button>`;
+  const vnd = n => Math.round(n || 0).toLocaleString('vi-VN') + ' đ';
   const badge = ([t, c]) => `<span class="badge ${c}">${t}</span>`;
   const thumbs = (ids, cls = 'xv-ths') => (ids && ids.length ? `<div class="${cls}">${ids.map(id => `<img loading="lazy" src="${img(id)}" alt="Ảnh công trình" data-full>`).join('')}</div>` : '');
 
+  // Việc anh / chị cần chốt (vật liệu có hạn chốt, phiếu phát sinh, phương án thiết kế)
+  function todoHTML(d) {
+    const L = d.todo || [];
+    if (!L.length) return '';
+    const td = d.stats.today || new Date().toISOString().slice(0, 10), soon = new Date(Date.parse(td) + 7 * 864e5).toISOString().slice(0, 10);
+    const ic = { mat: '🎨', chg: '📝', ds: '📐' };
+    return `<h2>Việc anh / chị cần chốt</h2><div class="card xv-todo">${L.map(x => `<div class="row xv-mat" style="gap:10px;padding:8px 0">${x.ph ? `<img loading="lazy" src="${img(x.ph)}" alt="" data-full class="xv-mph">` : `<span class="xv-ic" aria-hidden="true">${ic[x.k] || '•'}</span>`}
+      <div class="grow" style="min-width:0"><div class="small muted">${esc(x.area)}</div><b>${esc(x.name)}</b>${x.sub ? `<div class="small muted">${esc(x.sub)}</div>` : ''}</div>
+      ${x.due ? badge(x.due < td ? [`Quá hạn ${ddmm(x.due)}`, 'red'] : [`Trước ${ddmm(x.due)}`, x.due <= soon ? 'orange' : '']) : badge(['Chờ chốt', 'orange'])}</div>`).join('')}
+      <p class="small muted mt">Anh / chị chốt đúng hạn giúp nhà thầu đặt hàng kịp, không chậm tiến độ. Chốt xong báo qua Zalo hoặc điện thoại.</p></div>`;
+  }
+  // Đợt thanh toán theo hợp đồng (chỉ khi nhà thầu bật)
+  function payHTML(d) {
+    const P = d.pay;
+    if (!P || !(P.stages || []).length) return '';
+    const paid = P.stages.filter(s => s.st === 'paid').reduce((a, s) => a + s.amt, 0), due = P.stages.filter(s => s.st === 'due').reduce((a, s) => a + s.amt, 0);
+    const line = s => s.st === 'paid' ? badge([`Đã thanh toán ${ddmm(s.date)}`, 'green'])
+      : s.st === 'due' ? badge(['Đến hạn', 'orange']) : s.st === 'manual' ? badge(['Theo thỏa thuận', '']) : badge(['Sắp tới', '']);
+    const note = s => s.st === 'due' ? (s.when ? `Đã xong “${esc(s.when)}”${s.date ? ' ngày ' + fdate(s.date) : ''}` : 'Đến hạn thanh toán')
+      : s.st === 'wait' && s.when ? `Khi xong “${esc(s.when)}”${s.exp ? ` · dự kiến ${fdate(s.exp)}` : ''}` : '';
+    return `<h2>Thanh toán theo hợp đồng</h2><div class="card">
+      <div class="xv-kv"><div><small>Giá trị hợp đồng${P.no ? ' ' + esc(P.no) : ''}</small><b>${vnd(P.value)}</b></div><div><small>Đã thanh toán</small><b>${vnd(paid)}</b></div><div><small>Còn lại</small><b>${vnd(Math.max(0, P.value - paid))}</b></div></div>
+      ${due ? `<div class="xv-due small mt">Đến hạn thanh toán: <b>${vnd(due)}</b></div>` : ''}
+      ${P.stages.map(s => `<div class="row xv-pay" style="gap:10px"><div class="grow" style="min-width:0"><div><b>${esc(s.n)}</b>${s.pct ? ` · ${s.pct}%` : ''}${s.t ? ` · ${esc(s.t)}` : ''}</div>${note(s) ? `<div class="small muted">${note(s)}</div>` : ''}</div>
+        <div style="text-align:right"><b class="num">${vnd(s.amt)}</b><div class="mt">${line(s)}</div></div></div>`).join('')}
+      ${P.chg ? `<div class="row between small xv-pay"><span>Phát sinh đã duyệt (ngoài hợp đồng)</span><b>${P.chg > 0 ? '+' : ''}${vnd(P.chg)}</b></div>${P.chgDue ? `<div class="small muted">Trong đó chưa thanh toán: ${vnd(P.chgDue)}</div>` : ''}` : ''}</div>`;
+  }
   function render(d) {
     const s = d.stats, p = d.project, w = d.week || {};
     document.title = `${p.name} – Tiến độ`;
@@ -35,6 +63,7 @@
     $('#xv').innerHTML = `<div class="xv-top"><img src="logo.png" alt="Hữu Nhân"><div><div class="co">${esc(d.company.name)}</div>${d.company.phone ? `<div class="ph">Hotline/Zalo: <a href="tel:${esc(d.company.phone.replace(/\s/g, ''))}">${esc(d.company.phone)}</a></div>` : ''}</div></div>
       ${p.cover ? `<img class="xv-cover" src="${img(p.cover)}" alt="Phối cảnh công trình" data-full>` : ''}
       <h1>${esc(p.name)}</h1><p class="small muted">${esc(p.address)}${p.start && plan ? ` · Khởi công ${fdate(p.start)}` : ''}</p>
+      ${todoHTML(d)}
       ${dsHTML}
       ${d.steps ? (() => { const L = d.steps.v === 'full' ? STEPS_FULL : STEPS; return `<h2>${d.steps.v === 'full' ? 'Quy trình thiết kế & thi công' : 'Quy trình thi công'}</h2><ol class="xv-steps">${L.map(([t, n], i) => { const k = i + 1, cls = k < d.steps.cur || d.steps.done ? 'ok' : k === d.steps.cur ? 'now' : ''; return `<li class="${cls}${d.steps.v === 'full' && k === 6 ? ' xv-sep' : ''}"><b>${k}. ${esc(t)}</b>${k === d.steps.cur && !d.steps.done ? ' <span class="badge orange">Đang ở bước này</span>' : ''}<span class="small muted">${esc(n)}${k === L.length && d.steps.warrantyTo ? ` · <b>bảo hành tới ${fdate(d.steps.warrantyTo)}</b>` : ''}</span></li>`; }).join('')}</ol>`; })() : ''}
       ${plan ? `<div class="card mt"><div class="row between wrap" style="gap:8px"><div><div class="small muted">Đã hoàn thành</div><div class="xv-pct">${s.pct}%</div></div>
@@ -44,6 +73,7 @@
       ${plan && w.from ? `<h2>Tuần này (${ddmm(w.from)} – ${ddmm(w.to)})</h2><div class="card">
         ${w.done.length ? `<div class="bold small">Đã xong</div><ul class="small">${w.done.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : '<p class="small muted">Chưa có mốc nào hoàn thành trong tuần.</p>'}
         ${w.next.length ? `<div class="bold small mt">Sắp làm</div><ul class="small">${w.next.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}</div>` : ''}
+      ${payHTML(d)}
       ${(() => { const dsIds = new Set(ds.flatMap(o => o.items.map(i => i.ph))), ph = d.photos.filter(id => id !== p.cover && !dsIds.has(id)); return ph.length ? `<h2>Hình ảnh mới nhất</h2>${thumbs(ph.slice(0, 3), 'xv-gal')}${ph.length > 3 ? `<div class="xv-rest" hidden>${thumbs(ph.slice(3), 'xv-gal')}</div>${more(`Xem toàn bộ ${ph.length} ảnh`)}` : ''}` : ''; })()}
       ${plan ? '<h2>Các giai đoạn thi công</h2>' : ''}
       ${groups.map(g => {
@@ -54,7 +84,7 @@
             <div class="small muted">${t.st === 'done' ? `Xong ${fdate(t.dd)}` : `Kế hoạch ${ddmm(t.s)} – ${ddmm(t.e)}`}</div></div>
             <div style="text-align:right">${badge(ST[t.st] || ST.todo)}${ACC[t.acc] ? `<div class="mt">${badge(ACC[t.acc])}</div>` : ''}</div></div>${thumbs(t.ph)}</div>`).join('')}</details>`;
       }).join('')}
-      ${(d.materials || []).length ? `<h2>Vật liệu, thiết bị đã chốt</h2><div class="card">${d.materials.map(m => `<div class="row xv-mat" style="gap:10px;padding:6px 0">${m.ph && m.ph[0] ? `<img loading="lazy" src="${img(m.ph[0])}" alt="" data-full class="xv-mph">` : ''}<div class="grow" style="min-width:0"><div class="small muted">${esc(m.area)}</div><b>${esc(m.name)}</b><div class="small muted">${esc([m.brand, m.spec].filter(Boolean).join(' · '))}</div></div>${m.st === 'chosen' ? badge([`Đã chốt ${ddmm(m.date)}`, 'green']) : badge(['Chờ chốt', 'orange'])}</div>`).join('')}</div>` : ''}
+      ${(d.todo ? (d.materials || []).filter(m => m.st === 'chosen') : d.materials || []).length ? `<h2>Vật liệu, thiết bị đã chốt</h2><div class="card">${(d.todo ? d.materials.filter(m => m.st === 'chosen') : d.materials).map(m => `<div class="row xv-mat" style="gap:10px;padding:6px 0">${m.ph && m.ph[0] ? `<img loading="lazy" src="${img(m.ph[0])}" alt="" data-full class="xv-mph">` : ''}<div class="grow" style="min-width:0"><div class="small muted">${esc(m.area)}</div><b>${esc(m.name)}</b><div class="small muted">${esc([m.brand, m.spec].filter(Boolean).join(' · '))}</div></div>${m.st === 'chosen' ? badge([`Đã chốt ${ddmm(m.date)}`, 'green']) : badge(['Chờ chốt', 'orange'])}</div>`).join('')}</div>` : ''}
       ${d.changes.length ? `<h2>Thay đổi / phát sinh</h2><div class="card">${d.changes.map(c => `<div class="row between small" style="padding:4px 0"><span><b>${esc(c.no)}</b> ${esc(c.title)}${c.days ? ` · ${c.days > 0 ? '+' : ''}${c.days} ngày` : ''}</span>${badge([esc(c.status), /duyệt$/.test(c.status) && !/Chờ|Không/.test(c.status) ? 'green' : /Chờ/.test(c.status) ? 'orange' : ''])}</div>`).join('')}</div>` : ''}
       ${d.logs.length ? `<h2>Nhật ký công trường</h2><div class="card">${d.logs.map((l, i) => `${i === 3 ? '<div class="xv-rest" hidden>' : ''}<div class="xv-log"><div class="small"><b>${fdate(l.date)}</b>${l.weather ? ` · ${esc(l.weather)}` : ''}${l.workers ? ` · ${l.workers} người` : ''}</div><div class="xv-pre small mt">${esc(l.content)}</div>${thumbs(l.ph)}</div>`).join('')}${d.logs.length > 3 ? `</div>${more(`Xem toàn bộ nhật ký (${d.logs.length} ngày)`)}` : ''}</div>` : ''}
       ${/^[a-z0-9]{10,40}$/.test(d.mau || '') ? `<a class="card xv-mau" href="mau.html#${d.mau}${alt ? '&s=' + encodeURIComponent(alt) : ''}"><b>🏠 Xem các công trình mẫu ${esc(d.company.name || '')} đã thiết kế</b><span class="small muted">Ảnh phối cảnh, quy mô, phong cách để tham khảo thêm</span></a>` : ''}
