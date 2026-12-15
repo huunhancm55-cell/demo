@@ -17,6 +17,8 @@
   const ACC = { pass: ['Đã nghiệm thu', 'green'], fail: ['Nghiệm thu chưa đạt – đang sửa', 'red'], wait: ['Chờ nghiệm thu', 'orange'] };
   const STEPS = [['Nhận bản vẽ & khảo sát', 'Xem bản vẽ, khảo sát hiện trạng công trình'], ['Lập dự toán & báo giá', 'Báo giá chi tiết 3 gói: Trọn gói / Thô + nhân công hoàn thiện / Nhân công'], ['Ký hợp đồng', 'Giá chốt theo dự toán, thanh toán theo từng mốc tiến độ'], ['Chuẩn bị khởi công', 'Định vị ranh mốc, ghi nhận hiện trạng nhà lân cận'], ['Thi công phần thô', 'Nghiệm thu thép, cốp pha trước mỗi lần đổ bê tông'], ['Hoàn thiện', 'Chống thấm, ốp lát, sơn, lắp thiết bị; phát sinh đều ký xác nhận trước'], ['Bàn giao & bảo hành', 'Nghiệm thu bàn giao, bảo hành 12 tháng']];
   const STEPS_FULL = [['Khảo sát & tư vấn', 'Khảo sát hiện trạng, trao đổi nhu cầu, công năng, ngân sách'], ['Báo giá & ký hợp đồng thiết kế', 'Phí thiết kế theo diện tích; thanh toán 30% khi ký'], ['Lên mặt bằng', 'Đo đạc, lên mặt bằng công năng, sửa đến khi chốt (7–10 ngày)'], ['Phối cảnh 3D', '3D mặt tiền, sửa 3 lần; thanh toán 40% khi duyệt (10–15 ngày)'], ['Hồ sơ thiết kế & xin phép', 'Kiến trúc, kết cấu, điện nước; nộp hồ sơ xin phép; thanh toán 30% khi bàn giao (15–20 ngày)'], ['Lập dự toán & báo giá thi công', '3 gói: Trọn gói / Thô + nhân công hoàn thiện / Nhân công; ký thi công trong 6 tháng được trừ 50% / 30% phí thiết kế'], ['Ký hợp đồng thi công', 'Giá chốt theo dự toán, thanh toán theo từng mốc tiến độ'], ...STEPS.slice(3)];
+  // Nút mở / thu gọn phần còn lại (.xv-rest đứng ngay trước nút)
+  const more = t => `<button type="button" class="btn sm xv-more" data-more="${esc(t)}">${esc(t)} ▾</button>`;
   const badge = ([t, c]) => `<span class="badge ${c}">${t}</span>`;
   const thumbs = (ids, cls = 'xv-ths') => (ids && ids.length ? `<div class="${cls}">${ids.map(id => `<img loading="lazy" src="${img(id)}" alt="Ảnh công trình" data-full>`).join('')}</div>` : '');
 
@@ -42,7 +44,7 @@
       ${plan && w.from ? `<h2>Tuần này (${ddmm(w.from)} – ${ddmm(w.to)})</h2><div class="card">
         ${w.done.length ? `<div class="bold small">Đã xong</div><ul class="small">${w.done.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : '<p class="small muted">Chưa có mốc nào hoàn thành trong tuần.</p>'}
         ${w.next.length ? `<div class="bold small mt">Sắp làm</div><ul class="small">${w.next.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}</div>` : ''}
-      ${(() => { const dsIds = new Set(ds.flatMap(o => o.items.map(i => i.ph))), ph = d.photos.filter(id => id !== p.cover && !dsIds.has(id)); return ph.length ? `<h2>Hình ảnh mới nhất</h2>${thumbs(ph.slice(0, 12), 'xv-gal')}` : ''; })()}
+      ${(() => { const dsIds = new Set(ds.flatMap(o => o.items.map(i => i.ph))), ph = d.photos.filter(id => id !== p.cover && !dsIds.has(id)); return ph.length ? `<h2>Hình ảnh mới nhất</h2>${thumbs(ph.slice(0, 3), 'xv-gal')}${ph.length > 3 ? `<div class="xv-rest" hidden>${thumbs(ph.slice(3), 'xv-gal')}</div>${more(`Xem toàn bộ ${ph.length} ảnh`)}` : ''}` : ''; })()}
       ${plan ? '<h2>Các giai đoạn thi công</h2>' : ''}
       ${groups.map(g => {
         const done = g.items.filter(t => t.st === 'done').length, late = g.items.some(t => t.st === 'late');
@@ -54,7 +56,7 @@
       }).join('')}
       ${(d.materials || []).length ? `<h2>Vật liệu, thiết bị đã chốt</h2><div class="card">${d.materials.map(m => `<div class="row xv-mat" style="gap:10px;padding:6px 0">${m.ph && m.ph[0] ? `<img loading="lazy" src="${img(m.ph[0])}" alt="" data-full class="xv-mph">` : ''}<div class="grow" style="min-width:0"><div class="small muted">${esc(m.area)}</div><b>${esc(m.name)}</b><div class="small muted">${esc([m.brand, m.spec].filter(Boolean).join(' · '))}</div></div>${m.st === 'chosen' ? badge([`Đã chốt ${ddmm(m.date)}`, 'green']) : badge(['Chờ chốt', 'orange'])}</div>`).join('')}</div>` : ''}
       ${d.changes.length ? `<h2>Thay đổi / phát sinh</h2><div class="card">${d.changes.map(c => `<div class="row between small" style="padding:4px 0"><span><b>${esc(c.no)}</b> ${esc(c.title)}${c.days ? ` · ${c.days > 0 ? '+' : ''}${c.days} ngày` : ''}</span>${badge([esc(c.status), /duyệt$/.test(c.status) && !/Chờ|Không/.test(c.status) ? 'green' : /Chờ/.test(c.status) ? 'orange' : ''])}</div>`).join('')}</div>` : ''}
-      ${d.logs.length ? `<h2>Nhật ký công trường</h2><div class="card">${d.logs.map(l => `<div class="xv-log"><div class="small"><b>${fdate(l.date)}</b>${l.weather ? ` · ${esc(l.weather)}` : ''}${l.workers ? ` · ${l.workers} người` : ''}</div><div class="xv-pre small mt">${esc(l.content)}</div>${thumbs(l.ph)}</div>`).join('')}</div>` : ''}
+      ${d.logs.length ? `<h2>Nhật ký công trường</h2><div class="card">${d.logs.map((l, i) => `${i === 3 ? '<div class="xv-rest" hidden>' : ''}<div class="xv-log"><div class="small"><b>${fdate(l.date)}</b>${l.weather ? ` · ${esc(l.weather)}` : ''}${l.workers ? ` · ${l.workers} người` : ''}</div><div class="xv-pre small mt">${esc(l.content)}</div>${thumbs(l.ph)}</div>`).join('')}${d.logs.length > 3 ? `</div>${more(`Xem toàn bộ nhật ký (${d.logs.length} ngày)`)}` : ''}</div>` : ''}
       ${/^[a-z0-9]{10,40}$/.test(d.mau || '') ? `<a class="card xv-mau" href="mau.html#${d.mau}${alt ? '&s=' + encodeURIComponent(alt) : ''}"><b>🏠 Xem các công trình mẫu ${esc(d.company.name || '')} đã thiết kế</b><span class="small muted">Ảnh phối cảnh, quy mô, phong cách để tham khảo thêm</span></a>` : ''}
       <p class="xv-foot">Cập nhật lúc ${new Date(d.updated).toLocaleString('vi-VN')}<br>Trang chỉ để xem, do ${esc(d.company.name || 'nhà thầu')} gửi.</p>`;
   }
@@ -62,6 +64,8 @@
 
   document.addEventListener('click', e => {
     const im = e.target.closest('img[data-full]');
+    const mb = e.target.closest('.xv-more');
+    if (mb) { const r = mb.previousElementSibling, open = r.hidden; r.hidden = !open; mb.textContent = open ? 'Thu gọn ▴' : mb.dataset.more + ' ▾'; if (!open) mb.scrollIntoView({ block: 'center' }); return; }
     if (im) { $('#lb img').src = im.src; $('#lb').hidden = false; }
     else if (e.target.closest('#lb')) $('#lb').hidden = true;
   });
